@@ -45,6 +45,9 @@ Installation hors Play Store. Les versions publiées sont toutes signées avec l
 certificat : `7adaf1e3871c99dec57ef70d20f66147abc84ecf35e53b548ba6cb303fc6c148`), chacune s'installe donc par-dessus la précédente.
 
 Si la page web est protégée (`AUDIOPITX_WEB_PASSWORD`), saisir le mot de passe dans la fiche du serveur.
+La liste des serveurs (mots de passe compris) ne part pas dans la sauvegarde en ligne d'Android (depuis la 1.4.1) ;
+elle suit seulement le transfert direct vers un nouveau téléphone. Ajouter les Pi par leur adresse IP ou leur nom
+(`audiopitx`, `audiopitx.local`) : depuis AudioPiTx 1.9, la page web refuse les autres noms (erreur 421).
 
 ## Compilation
 

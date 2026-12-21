@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 et plus. La liste des Pi contient leurs mots de passe : elle ne part pas dans la sauvegarde en ligne,
+     mais elle suit le transfert direct d'un téléphone à l'autre. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="servers.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>
