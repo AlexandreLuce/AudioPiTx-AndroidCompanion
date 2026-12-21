@@ -1,0 +1,120 @@
+package fr.audiopitx.companion.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.SettingsInputComponent
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import fr.audiopitx.companion.ServerViewModel
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+@Composable
+fun LiveTab(vm: ServerViewModel, st: JSONObject) {
+    val lv by vm.levels.collectAsState()
+    val msg by vm.levelMsg.collectAsState()
+    val busy by vm.busy.collectAsState()
+    WhileVisible(vm) { vm.levelsLoop() }
+
+    // ---------------------------------------------------------------- niveaux
+    Section("Niveaux", Icons.Default.GraphicEq, Pal.acc,
+        subtitle = lv?.let { audioFmt(it.rate, it.bits, it.ch) + if (it.eqSrc.isNotBlank()) " · égaliseur ${it.eqSrc}" else "" } ?: msg ?: "Connexion…") {
+        if (lv?.stall == true) Pill("Pas de signal I2S : vérifier l'ADC et ses horloges", Pal.warn, Modifier.fillMaxWidth())
+        VuMeter("Entrée (ADC)", lv?.input)
+        VuMeter("Sortie (après égaliseur)", lv?.output)
+    }
+
+    // ---------------------------------------------------------------- écoute
+    val ls by vm.player.state.collectAsState()
+    var vol by remember { mutableFloatStateOf(vm.player.volume) }
+    var tick by remember { mutableStateOf(0) }
+    WhileVisible(ls.active) { while (ls.active) { delay(500); tick++ } }       // « en attente » si le flux s'arrête
+    Section("Écoute sur le téléphone", Icons.Default.Headphones, Pal.acc2,
+        subtitle = when {
+            ls.error != null -> ls.error
+            !ls.active -> "Le son du Pi, tel qu'il est envoyé (retard ≈ 0,1 à 0,3 s)"
+            tick >= 0 && !ls.receiving -> "En attente du flux (émetteur arrêté ou sans signal ?)"
+            else -> audioFmt(ls.rate, ls.bits, ls.channels) +
+                (if (ls.underruns > 0) " · ${ls.underruns} coupure(s)" else "") +
+                (if (ls.drops > 0) " · ${ls.drops} paquet(s) sauté(s)" else "")
+        }) {
+        Button(
+            onClick = { vm.toggleListen() }, modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = if (ls.active) ButtonDefaults.buttonColors(containerColor = Pal.bad, contentColor = Pal.text)
+            else ButtonDefaults.buttonColors(containerColor = Pal.acc2),
+        ) {
+            Icon(if (ls.active) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (ls.active) "Arrêter l'écoute" else "Écouter")
+        }
+        if (ls.active) Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.VolumeDown, null, tint = Pal.muted)
+            Slider(vol, { vol = it; vm.player.volume = it }, Modifier.weight(1f).padding(horizontal = 8.dp))
+            Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = Pal.muted)
+        }
+    }
+
+    // ---------------------------------------------------------------- émetteur
+    val state = emitterState(st)
+    val svc = st.obj("service") ?: JSONObject()
+    val active = svc.str("ActiveState") == "active"
+    val em = st.obj("emitter")
+    Section("Émetteur", Icons.Default.SettingsInputComponent, Pal.source,
+        subtitle = if (active) "Depuis ${duration(st.long("since_s"))}" +
+            (svc.str("NRestarts").toIntOrNull()?.takeIf { it > 0 }?.let { " · $it redémarrage(s) automatique(s)" } ?: "")
+        else "audiopitx-emitter",
+        trailing = { Pill(state.text, state.color) }) {
+        if (em != null) {
+            val pps = st.optDouble("pps")
+            val exp = em.optDouble("expected_pps")
+            MetricRow(
+                Triple("Paquets / s", if (pps.isNaN()) "—" else nf(pps, 0), if (exp.isNaN()) null else "attendu ${nf(exp, 0)}"),
+                Triple("Processeur", st.optDouble("cpu").let { if (it.isNaN()) "—" else nf(it, 1) + " %" }, "audiopitx-emitter"),
+            )
+            MetricRow(
+                Triple("Erreurs d'envoi", em.optLong("err").toString(), "UDP refusés"),
+                Triple("Xruns", em.optLong("xrun").toString(), "débordements ALSA"),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val b = "svc" in busy
+            if (active) OutlinedButton(onClick = { vm.service("stop") }, enabled = !b, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Arrêter")
+            } else Button(onClick = { vm.service("start") }, enabled = !b, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Démarrer")
+            }
+            OutlinedButton(onClick = { vm.service("restart") }, enabled = !b, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Redémarrer")
+            }
+        }
+    }
+}

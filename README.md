@@ -1,0 +1,45 @@
+# AudioPiTx Android Companion
+
+Appli Android de pilotage des émetteurs [AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx)
+(entrée ligne réseau Raspberry Pi : VBAN, Sendspin, DLNA). Elle utilise l'API HTTP de leur page web :
+rien à installer sur les Pi (page web 2.10 ou plus récente).
+
+- **Accueil** : tous les émetteurs, leur état en direct, et le flux VBAN en marche ou à l'arrêt sans ouvrir le serveur.
+  Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
+- **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
+- **Égaliseur** : courbe de réponse (mêmes biquads que l'émetteur), bandes réglables au doigt sur la courbe,
+  boutons KILL par bande, gain général, bypass.
+- **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs).
+- **Système** : température, mémoire, carte SD, plugins (marche, actions), journal, redémarrage et extinction.
+
+Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
+
+L'écoute joue les flux 88,2 et 96 kHz à la moitié de leur fréquence (suffisant pour contrôler le son) ; son retard
+part de 0,15 s et s'allonge jusqu'à 0,8 s si le réseau est irrégulier (Wi-Fi en économie d'énergie).
+
+## Installation
+
+Android 8.0 ou plus récent. APK : `gradlew assembleRelease`, puis `app/build/outputs/apk/release/app-release.apk`
+(signé avec la clé de débogage locale, pour une installation directe hors Play Store).
+
+Si la page web est protégée (`AUDIOPITX_WEB_PASSWORD`), saisir le mot de passe dans la fiche du serveur.
+
+## Compilation
+
+JDK 17 (`JAVA_HOME`) et SDK Android, plateforme 35 (`local.properties` : `sdk.dir=...`, ou `ANDROID_HOME`).
+
+```
+gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
+gradlew installDebug             # sur le téléphone ou l'émulateur branché (adb)
+gradlew assembleRelease          # APK réduit par R8 (≈ 1,5 Mo)
+```
+
+Dans VS Code, les mêmes commandes sont dans les tâches (`Ctrl+Maj+B` : compilation). Android Studio ouvre le
+dossier tel quel ; régler alors le JDK de Gradle sur 17 (le JDK livré avec Android Studio peut être trop récent
+pour Gradle 8.11).
+
+Kotlin, Jetpack Compose (Material 3), OkHttp ; aucune autre dépendance.
+
+## Licence
+
+MIT, comme AudioPiTx.

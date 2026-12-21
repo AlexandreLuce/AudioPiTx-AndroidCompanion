@@ -1,0 +1,220 @@
+package fr.audiopitx.companion
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import fr.audiopitx.companion.audio.VbanPlayer
+import fr.audiopitx.companion.data.PiApi
+import fr.audiopitx.companion.data.readable
+import fr.audiopitx.companion.data.Server
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Meter(val peak: Float, val rms: Float, val clip: Boolean)
+
+/** Relevé publié par audiopitx-emitter (20 fois par seconde via /api/level). */
+data class Levels(
+    val input: List<Meter>, val output: List<Meter>, val stall: Boolean, val vban: Boolean,
+    val rate: Int, val bits: Int, val ch: Int, val packets: Long, val errors: Long, val xruns: Long, val eqSrc: String,
+) {
+    companion object {
+        private fun meters(a: JSONArray?) = List(2) { i ->
+            val m = a?.optJSONArray(i)
+            Meter(m?.optDouble(0, -120.0)?.toFloat() ?: -120f, m?.optDouble(1, -120.0)?.toFloat() ?: -120f, (m?.optInt(2) ?: 0) > 0)
+        }
+
+        fun parse(o: JSONObject): Levels? = if (o.has("in")) Levels(
+            meters(o.optJSONArray("in")), meters(o.optJSONArray("out")), o.optInt("stall") != 0, o.optInt("vban", 1) != 0,
+            o.optInt("rate"), o.optInt("bits"), o.optInt("ch"), o.optLong("pk"), o.optLong("err"), o.optLong("xrun"),
+            o.optString("eq_src"),
+        ) else null
+    }
+}
+
+class ServerViewModel(val server: Server) : ViewModel() {
+    val api = PiApi(server)
+
+    private val _status = MutableStateFlow(Probe())
+    val status: StateFlow<Probe> = _status
+
+    private val _levels = MutableStateFlow<Levels?>(null)
+    val levels: StateFlow<Levels?> = _levels
+    private val _levelMsg = MutableStateFlow<String?>(null)
+    val levelMsg: StateFlow<String?> = _levelMsg
+
+    private val _eq = MutableStateFlow<Map<String, Double>?>(null)
+    val eq: StateFlow<Map<String, Double>?> = _eq
+    private val eqPending = mutableMapOf<String, Double>()
+    private var eqJob: Job? = null
+
+    private val _plugins = MutableStateFlow<JSONObject?>(null)
+    val plugins: StateFlow<JSONObject?> = _plugins
+
+    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+    val busy: StateFlow<Set<String>> = _busy
+
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val player = VbanPlayer()
+
+    // ------------------------------------------------------------ relevés
+
+    suspend fun pollLoop() {
+        while (true) {
+            refresh()
+            delay(2000)
+        }
+    }
+
+    suspend fun refresh() {
+        _status.value = try {
+            Probe(api.get("/api/status"), loading = false)
+        } catch (e: Exception) {
+            Probe(_status.value.status, e.readable(), loading = false)
+        }
+    }
+
+    /** Niveaux en continu, reconnectés après une coupure. */
+    suspend fun levelsLoop() {
+        while (true) {
+            try {
+                api.levels().collect { o ->
+                    val lv = Levels.parse(o)
+                    _levels.value = lv
+                    _levelMsg.value = if (lv == null) o.optString("error", "Aucune mesure") else null
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _levels.value = null
+                _levelMsg.value = e.readable()
+            }
+            delay(2000)
+        }
+    }
+
+    fun loadEq() = viewModelScope.launch {
+        try {
+            _eq.value = api.get("/api/eq").toDoubles()
+        } catch (e: Exception) {
+            messages.tryEmit("Égaliseur : ${e.readable()}")
+        }
+    }
+
+    fun loadPlugins() = viewModelScope.launch {
+        try {
+            _plugins.value = api.get("/api/plugins")
+        } catch (e: Exception) {
+            messages.tryEmit("Plugins : ${e.readable()}")
+        }
+    }
+
+    // ------------------------------------------------------------ égaliseur
+
+    /** Appliqué tout de suite à l'écran ; envoyé au Pi au plus toutes les 80 ms (glissement d'un curseur). */
+    fun setEq(patch: Map<String, Double>) {
+        _eq.update { it?.plus(patch) }
+        eqPending.putAll(patch)
+        if (eqJob?.isActive == true) return
+        eqJob = viewModelScope.launch {
+            delay(80)
+            while (eqPending.isNotEmpty()) {
+                val body = JSONObject(eqPending as Map<*, *>)
+                eqPending.clear()
+                try {
+                    val res = api.post("/api/eq", body).toDoubles()
+                    if (eqPending.isEmpty()) _eq.value = res          // valeurs bornées par le Pi
+                } catch (e: Exception) {
+                    messages.tryEmit("Égaliseur : ${e.readable()}")
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ commandes
+
+    private fun act(key: String, done: String? = null, refreshAfter: Long = 600, block: suspend () -> Unit) {
+        if (key in _busy.value) return
+        _busy.update { it + key }
+        viewModelScope.launch {
+            try {
+                block()
+                done?.let { messages.tryEmit(it) }
+            } catch (e: Exception) {
+                messages.tryEmit(e.readable())
+            } finally {
+                _busy.update { it - key }
+            }
+            if (refreshAfter > 0) {
+                delay(refreshAfter)
+                refresh()
+            }
+        }
+    }
+
+    fun service(action: String) = act("svc", when (action) {
+        "start" -> "Émetteur démarré"; "stop" -> "Émetteur arrêté"; else -> "Émetteur redémarré"
+    }) { api.post("/api/service", "action" to action) }
+
+    fun vban(on: Boolean) = act("vban") { api.post("/api/vban", "enabled" to if (on) 1 else 0) }
+
+    fun saveConfig(values: Map<String, String>) = act("conf", "Réglages enregistrés, émetteur redémarré", 1500) {
+        api.post("/api/config", JSONObject(values as Map<*, *>))
+    }
+
+    private fun conf(section: String) = _status.value.status?.optJSONObject(section)?.optJSONObject("conf") ?: JSONObject()
+
+    fun sendspin(on: Boolean) = act("ss", if (on) "Sendspin activé" else "Sendspin désactivé", 1500) {
+        val c = conf("sendspin")
+        api.post("/api/sendspin",
+            "SENDSPIN_ENABLED" to if (on) "1" else "0",
+            "SENDSPIN_NAME" to c.optString("SENDSPIN_NAME").ifBlank { "AudioPiTx" },
+            "SENDSPIN_SIGNAL_DB" to c.optString("SENDSPIN_SIGNAL_DB").ifBlank { "-50" },
+            "SENDSPIN_UNPAIRED" to if (c.optString("SENDSPIN_UNPAIRED") == "0") "0" else "1")
+    }
+
+    fun sendspinPair(action: String) = act("sspair", refreshAfter = 1200) { api.post("/api/sendspin/pair", "action" to action) }
+
+    fun dlna(on: Boolean) = act("dl", if (on) "DLNA activé" else "DLNA désactivé", 1500) {
+        val c = conf("dlna")
+        api.post("/api/dlna",
+            "DLNA_ENABLED" to if (on) "1" else "0",
+            "DLNA_NAME" to c.optString("DLNA_NAME").ifBlank { "AudioPiTx" },
+            "DLNA_SERVER" to if (c.optString("DLNA_SERVER") == "0") "0" else "1",
+            "DLNA_PROFILE" to c.optString("DLNA_PROFILE").ifBlank { "wav" },
+            "DLNA_LENGTH" to c.optString("DLNA_LENGTH").ifBlank { "none" })
+    }
+
+    fun dlnaCmd(action: String, udn: String = "", volume: Int? = null, done: String? = null) =
+        act("dl:$action:$udn", done, if (action == "search") 4000L else 500L) {
+            api.post("/api/dlna/cmd", JSONObject().put("action", action).put("udn", udn).apply { volume?.let { put("volume", it) } })
+        }
+
+    fun plugin(id: String, action: String, extra: Pair<String, Any>? = null, done: String? = null) =
+        act("pl:$id:$action", done, 0) {
+            api.post("/api/plugins", JSONObject().put("action", action).put("id", id).apply { extra?.let { put(it.first, it.second) } })
+            delay(800)
+            _plugins.value = api.get("/api/plugins")
+        }
+
+    fun power(action: String) = act("power", if (action == "reboot") "Redémarrage du Pi demandé" else "Extinction du Pi demandée", 0) {
+        api.post("/api/power", "action" to action)
+    }
+
+    // ------------------------------------------------------------ écoute
+
+    fun toggleListen() {
+        if (player.state.value.active) player.stop() else player.start(viewModelScope, api)
+    }
+
+    override fun onCleared() {
+        player.stop()
+    }
+
+    private fun JSONObject.toDoubles(): Map<String, Double> =
+        keys().asSequence().associateWith { optDouble(it, 0.0) }
+}
