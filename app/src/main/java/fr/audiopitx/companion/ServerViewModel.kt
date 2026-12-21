@@ -1,6 +1,7 @@
 package fr.audiopitx.companion
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fr.audiopitx.companion.audio.ListenService
@@ -58,6 +59,7 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
     val eq: StateFlow<Map<String, Double>?> = _eq
     private val eqPending = mutableMapOf<String, Double>()
     private var eqJob: Job? = null
+    private var eqTouched = 0L
 
     private val _plugins = MutableStateFlow<JSONObject?>(null)
     val plugins: StateFlow<JSONObject?> = _plugins
@@ -122,6 +124,23 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         }
     }
 
+    private fun eqIdle() = eqPending.isEmpty() && eqJob?.isActive != true &&
+        SystemClock.elapsedRealtime() - eqTouched >= 2500
+
+    /** Réglage changé ailleurs (page web, autre téléphone, plugin MIDI) : repris chaque seconde, si l'on ne touche à rien. */
+    suspend fun eqSyncLoop() {
+        while (true) {
+            delay(1000)
+            if (!eqIdle()) continue
+            try {
+                val e = api.get("/api/eq").toDoubles()
+                if (eqIdle() && e != _eq.value) _eq.value = e
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+    }
+
     fun loadPlugins() = viewModelScope.launch {
         try {
             _plugins.value = api.get("/api/plugins")
@@ -134,6 +153,7 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
 
     /** Appliqué tout de suite à l'écran ; envoyé au Pi au plus toutes les 80 ms (glissement d'un curseur). */
     fun setEq(patch: Map<String, Double>) {
+        eqTouched = SystemClock.elapsedRealtime()
         _eq.update { it?.plus(patch) }
         eqPending.putAll(patch)
         if (eqJob?.isActive == true) return

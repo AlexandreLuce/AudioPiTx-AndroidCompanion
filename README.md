@@ -8,7 +8,9 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
   Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
 - **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
 - **Égaliseur** : **gain d'entrée** de −24 à +12 dB (AudioPiTx 1.5 ou plus), courbe de réponse (mêmes biquads que l'émetteur),
-  bandes réglables au doigt sur la courbe, boutons KILL par bande, gain général, bypass.
+  bandes réglables au doigt sur la courbe, boutons KILL par bande, gain général, bypass. Seul le réglage touché est envoyé,
+  et l'écran suit en une seconde les changements faits ailleurs (page web, autre téléphone, contrôleur MIDI).
+  Mettre les Pi en AudioPiTx 1.6.1 ou plus : avant, un réglage changé depuis l'appli remettait les autres bandes par défaut.
 - **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs).
 - **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
   d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.

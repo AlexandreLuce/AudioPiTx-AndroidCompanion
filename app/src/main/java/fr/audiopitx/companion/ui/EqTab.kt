@@ -131,7 +131,7 @@ private fun db(v: Double) = (if (v > 0) "+" else "") + nf(v, 1) + " dB"
 @Composable
 fun EqTab(vm: ServerViewModel, st: JSONObject) {
     val eqState by vm.eq.collectAsState()
-    WhileVisible(vm) { vm.loadEq() }
+    WhileVisible(vm) { vm.loadEq(); vm.eqSyncLoop() }
     val eq = eqState ?: run {
         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
