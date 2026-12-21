@@ -15,12 +15,15 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
 
 L'écoute joue les flux 88,2 et 96 kHz à la moitié de leur fréquence (suffisant pour contrôler le son) ; son retard
-part de 0,15 s et s'allonge jusqu'à 0,8 s si le réseau est irrégulier (Wi-Fi en économie d'énergie).
+part de 0,15 s et s'allonge jusqu'à 0,8 s si le réseau est irrégulier (Wi-Fi en économie d'énergie). Elle continue
+appli réduite ou téléphone verrouillé : un lecteur apparaît alors sur l'écran verrouillé, sa touche pause l'arrête.
 
 ## Installation
 
-Android 8.0 ou plus récent. APK : `gradlew assembleRelease`, puis `app/build/outputs/apk/release/app-release.apk`
-(signé avec la clé de débogage locale, pour une installation directe hors Play Store).
+Android 8.0 ou plus récent. Télécharger l'APK de la dernière
+[version](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion/releases/latest) sur le téléphone et l'ouvrir
+(autoriser l'installation d'applications inconnues pour le navigateur ou le gestionnaire de fichiers).
+Installation hors Play Store : l'APK est signé avec une clé de développement.
 
 Si la page web est protégée (`AUDIOPITX_WEB_PASSWORD`), saisir le mot de passe dans la fiche du serveur.
 
@@ -38,7 +41,7 @@ Dans VS Code, les mêmes commandes sont dans les tâches (`Ctrl+Maj+B` : compila
 dossier tel quel ; régler alors le JDK de Gradle sur 17 (le JDK livré avec Android Studio peut être trop récent
 pour Gradle 8.11).
 
-Kotlin, Jetpack Compose (Material 3), OkHttp ; aucune autre dépendance.
+Kotlin, Jetpack Compose (Material 3), OkHttp, AndroidX Media (lecteur de l'écran verrouillé) ; aucune autre dépendance.
 
 ## Licence
 
