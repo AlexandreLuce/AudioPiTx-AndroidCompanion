@@ -5,3 +5,7 @@ local.properties
 .idea/
 *.iml
 captures/
+# Clé de signature des versions publiées
+keystore.properties
+*.jks
+*.keystore

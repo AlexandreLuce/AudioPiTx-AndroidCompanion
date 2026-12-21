@@ -23,7 +23,8 @@ appli réduite ou téléphone verrouillé : un lecteur apparaît alors sur l'éc
 Android 8.0 ou plus récent. Télécharger l'APK de la dernière
 [version](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion/releases/latest) sur le téléphone et l'ouvrir
 (autoriser l'installation d'applications inconnues pour le navigateur ou le gestionnaire de fichiers).
-Installation hors Play Store : l'APK est signé avec une clé de développement.
+Installation hors Play Store. Les versions publiées sont toutes signées avec la même clé (empreinte SHA-256 du
+certificat : `7adaf1e3871c99dec57ef70d20f66147abc84ecf35e53b548ba6cb303fc6c148`), chacune s'installe donc par-dessus la précédente.
 
 Si la page web est protégée (`AUDIOPITX_WEB_PASSWORD`), saisir le mot de passe dans la fiche du serveur.
 
@@ -36,6 +37,10 @@ gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 gradlew installDebug             # sur le téléphone ou l'émulateur branché (adb)
 gradlew assembleRelease          # APK réduit par R8 (≈ 1,5 Mo)
 ```
+
+`assembleRelease` signe avec la clé décrite par `keystore.properties` à la racine (`storeFile`, `storePassword`,
+`keyAlias`, `keyPassword`), fichier hors dépôt réservé aux versions publiées ; sans lui, avec la clé de débogage
+locale. Un APK signé autrement ne s'installe pas par-dessus une version publiée : désinstaller d'abord.
 
 Dans VS Code, les mêmes commandes sont dans les tâches (`Ctrl+Maj+B` : compilation). Android Studio ouvre le
 dossier tel quel ; régler alors le JDK de Gradle sur 17 (le JDK livré avec Android Studio peut être trop récent
