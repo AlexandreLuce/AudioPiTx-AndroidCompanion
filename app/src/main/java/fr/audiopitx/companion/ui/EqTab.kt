@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -139,8 +140,17 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     val fs = st.obj("emitter")?.optDouble("rate")?.takeIf { it > 0 } ?: 48000.0
     val on = !eq.flag("bypass")
 
+    // Gain d'entrée (émetteur 1.10 / page 2.12 ou plus) : avant l'égaliseur et les vumètres d'entrée, même en bypass
+    if ("in_gain" in eq) Section("Gain d'entrée", Icons.Default.SettingsInputComponent, Pal.dlna,
+        subtitle = "Relève une source trop faible (les cartes ADC n'ont pas de réglage) · viser des crêtes vers −6 dBFS") {
+        Param("Gain", db(eq.v("in_gain")), eq.v("in_gain").toFloat(), -12f..24f, Pal.dlna,
+            onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
+    }
+
     Section("Égaliseur paramétrique", Icons.Default.Tune, Pal.acc,
-        subtitle = if (on) "4 bandes + gain général · glissez les points sur la courbe" else "Contourné : le son passe sans modification",
+        subtitle = if (on) "4 bandes + gain général · glissez les points sur la courbe"
+            else if ("in_gain" in eq) "Contourné : ni égaliseur ni gain général (le gain d'entrée reste appliqué)"
+            else "Contourné : le son passe sans modification",
         trailing = { Switch(on, { vm.setEq(mapOf("bypass" to if (it) 0.0 else 1.0)) }) }) {
         EqCurve(eq, fs, sel, on, onSelect = { sel = it }, onDrag = { i, f, g ->
             val n = i + 1

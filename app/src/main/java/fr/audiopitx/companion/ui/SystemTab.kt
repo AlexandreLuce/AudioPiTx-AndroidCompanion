@@ -109,6 +109,8 @@ private fun HostSection(st: JSONObject) {
 @Composable
 private fun PluginsSection(vm: ServerViewModel, busy: Set<String>) {
     val data by vm.plugins.collectAsState()
+    val ctx = LocalContext.current
+    var ask by remember { mutableStateOf<Triple<String, String, JSONObject>?>(null) }   // action à confirmer
     WhileVisible(vm) { while (true) { vm.loadPlugins(); delay(5000) } }
     val list = data?.optJSONArray("plugins")
     Section("Plugins", Icons.Default.Extension, Pal.plugins,
@@ -154,20 +156,39 @@ private fun PluginsSection(vm: ServerViewModel, busy: Set<String>) {
                 }
                 if (p.str("error").isNotBlank()) Text("plugin.json invalide : " + p.str("error"), color = Pal.bad,
                     style = MaterialTheme.typography.bodySmall)
+                val apt = p.optJSONArray("missing_apt")
+                if (apt != null && apt.length() > 0) Text("Paquets système manquants : " +
+                    (0 until apt.length()).joinToString(", ") { apt.optString(it) } +
+                    ". Réinstaller le plugin depuis la page web pour les installer.", color = Pal.warn,
+                    style = MaterialTheme.typography.bodySmall)
                 val items = status?.optJSONArray("items")
                 if (act && items != null) for (j in 0 until items.length()) {
                     items.optJSONArray(j)?.let { Kv(it.optString(0), it.optString(1)) }
                 }
                 val actions = p.optJSONArray("actions")
-                if (act && actions != null && actions.length() > 0) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (j in 0 until actions.length()) {
-                        val a = actions.getJSONObject(j)
-                        OutlinedButton(onClick = { vm.plugin(id, "command", "command" to a.str("id"), done = "${a.str("label")} : demande envoyée") },
-                            enabled = "pl:$id:command" !in busy) { Text(a.str("label")) }
+                val port = p.optInt("web_port", 0)
+                if (act && (port > 0 || (actions != null && actions.length() > 0))) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (port > 0) TextButton(onClick = {
+                        val host = Uri.parse(vm.server.baseUrl).host ?: return@TextButton
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$host:$port/")))
+                    }) {
+                        Icon(Icons.Default.OpenInBrowser, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ouvrir sa page")
+                    }
+                    for (j in 0 until (actions?.length() ?: 0)) {
+                        val a = actions!!.getJSONObject(j)
+                        OutlinedButton(onClick = {
+                            if (a.str("confirm").isNotBlank()) ask = Triple(id, p.str("name").ifBlank { id }, a)
+                            else vm.plugin(id, "command", "command" to a.str("id"), done = "${a.str("label")} : demande envoyée")
+                        }, enabled = "pl:$id:command" !in busy) { Text(a.str("label")) }
                     }
                 }
             }
         }
+    }
+    ask?.let { (id, name, a) ->
+        Confirm("$name : ${a.str("label")} ?", a.str("confirm"), "Continuer", danger = false,
+            onOk = { vm.plugin(id, "command", "command" to a.str("id"), done = "${a.str("label")} : demande envoyée") },
+            onDismiss = { ask = null })
     }
 }
 

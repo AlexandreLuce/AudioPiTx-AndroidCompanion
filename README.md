@@ -7,10 +7,11 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
 - **Accueil** : tous les émetteurs, leur état en direct, et le flux VBAN en marche ou à l'arrêt sans ouvrir le serveur.
   Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
 - **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
-- **Égaliseur** : courbe de réponse (mêmes biquads que l'émetteur), bandes réglables au doigt sur la courbe,
-  boutons KILL par bande, gain général, bypass.
+- **Égaliseur** : **gain d'entrée** (AudioPiTx 1.5 ou plus), courbe de réponse (mêmes biquads que l'émetteur),
+  bandes réglables au doigt sur la courbe, boutons KILL par bande, gain général, bypass.
 - **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs).
-- **Système** : température, mémoire, carte SD, plugins (marche, actions), journal, redémarrage et extinction.
+- **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
+  d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.
 
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
 

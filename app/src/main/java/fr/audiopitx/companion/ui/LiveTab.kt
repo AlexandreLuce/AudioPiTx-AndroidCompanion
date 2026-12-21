@@ -56,7 +56,8 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
     Section("Niveaux", Icons.Default.GraphicEq, Pal.acc,
         subtitle = lv?.let { audioFmt(it.rate, it.bits, it.ch) + if (it.eqSrc.isNotBlank()) " · égaliseur ${it.eqSrc}" else "" } ?: msg ?: "Connexion…") {
         if (lv?.stall == true) Pill("Pas de signal I2S : vérifier l'ADC et ses horloges", Pal.warn, Modifier.fillMaxWidth())
-        VuMeter("Entrée (ADC)", lv?.input)
+        val g = lv?.inGain ?: 0.0
+        VuMeter(if (g == 0.0) "Entrée (ADC)" else "Entrée (ADC, gain ${if (g > 0) "+" else ""}${nf(g, 1)} dB)", lv?.input)
         VuMeter("Sortie (après égaliseur)", lv?.output)
     }
 

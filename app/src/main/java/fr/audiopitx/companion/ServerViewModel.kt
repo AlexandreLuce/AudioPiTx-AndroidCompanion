@@ -27,6 +27,7 @@ data class Meter(val peak: Float, val rms: Float, val clip: Boolean)
 data class Levels(
     val input: List<Meter>, val output: List<Meter>, val stall: Boolean, val vban: Boolean,
     val rate: Int, val bits: Int, val ch: Int, val packets: Long, val errors: Long, val xruns: Long, val eqSrc: String,
+    val inGain: Double = 0.0,                   // gain d'entrée (émetteur 1.10 ou plus), déjà inclus dans « input »
 ) {
     companion object {
         private fun meters(a: JSONArray?) = List(2) { i ->
@@ -37,7 +38,7 @@ data class Levels(
         fun parse(o: JSONObject): Levels? = if (o.has("in")) Levels(
             meters(o.optJSONArray("in")), meters(o.optJSONArray("out")), o.optInt("stall") != 0, o.optInt("vban", 1) != 0,
             o.optInt("rate"), o.optInt("bits"), o.optInt("ch"), o.optLong("pk"), o.optLong("err"), o.optLong("xrun"),
-            o.optString("eq_src"),
+            o.optString("eq_src"), o.optJSONObject("eq")?.optDouble("in_gain", 0.0) ?: 0.0,
         ) else null
     }
 }
