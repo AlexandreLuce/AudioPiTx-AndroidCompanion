@@ -81,7 +81,6 @@ fun ServerScreen(vm: ServerViewModel, app: AppViewModel, onBack: () -> Unit) {
 
     WhileVisible(vm) { vm.pollLoop() }
     LaunchedEffect(vm) { vm.messages.collect { snack.showSnackbar(it) } }
-    DisposableEffect(vm) { onDispose { vm.player.stop() } }      // l'écoute s'arrête en quittant le serveur
 
     Scaffold(
         topBar = {

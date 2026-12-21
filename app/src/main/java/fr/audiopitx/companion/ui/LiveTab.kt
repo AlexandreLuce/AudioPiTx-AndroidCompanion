@@ -1,5 +1,12 @@
 package fr.audiopitx.companion.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +64,9 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
     val ls by vm.player.state.collectAsState()
     var vol by remember { mutableFloatStateOf(vm.player.volume) }
     var tick by remember { mutableStateOf(0) }
+    // Android 13+ : la notification d'écoute (avec « Arrêter ») demande une autorisation, sans elle l'écoute marche aussi
+    val notifAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.toggleListen() }
+    val ctx = LocalContext.current
     WhileVisible(ls.active) { while (ls.active) { delay(500); tick++ } }       // « en attente » si le flux s'arrête
     Section("Écoute sur le téléphone", Icons.Default.Headphones, Pal.acc2,
         subtitle = when {
@@ -68,7 +78,12 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
                 (if (ls.drops > 0) " · ${ls.drops} paquet(s) sauté(s)" else "")
         }) {
         Button(
-            onClick = { vm.toggleListen() }, modifier = Modifier.fillMaxWidth().height(52.dp),
+            onClick = {
+                if (!ls.active && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx,
+                        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    notifAsk.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else vm.toggleListen()
+            }, modifier = Modifier.fillMaxWidth().height(52.dp),
             colors = if (ls.active) ButtonDefaults.buttonColors(containerColor = Pal.bad, contentColor = Pal.text)
             else ButtonDefaults.buttonColors(containerColor = Pal.acc2),
         ) {
@@ -97,7 +112,8 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
             val pps = st.optDouble("pps")
             val exp = em.optDouble("expected_pps")
             MetricRow(
-                Triple("Paquets / s", if (pps.isNaN()) "—" else nf(pps, 0), if (exp.isNaN()) null else "attendu ${nf(exp, 0)}"),
+                Triple("Paquets / s", if (pps.isNaN()) "—" else nf(pps, 0),
+                    if (!vbanOn(st)) "flux VBAN en pause" else if (exp.isNaN()) null else "attendu ${nf(exp, 0)}"),
                 Triple("Processeur", st.optDouble("cpu").let { if (it.isNaN()) "—" else nf(it, 1) + " %" }, "audiopitx-emitter"),
             )
             MetricRow(

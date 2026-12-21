@@ -140,10 +140,11 @@ fun ServersScreen(vm: AppViewModel, onOpen: (Server) -> Unit) {
         Confirm("Retirer ${s.label()} ?", "Le serveur est seulement retiré de l'appli ; le Pi n'est pas modifié.", "Retirer",
             onOk = { vm.remove(s) }, onDismiss = { deleting = null })
     }
+    // Fiche laissée ouverte après un ajout : plusieurs émetteurs s'ajoutent d'affilée ; un Pi protégé par mot de
+    // passe ouvre la fiche de saisie
     if (scanning) ScanSheet(vm, servers, onDismiss = { vm.stopScan(); scanning = false }, onPick = { f ->
-        vm.stopScan(); scanning = false
-        val s = Server(name = f.hostname.orEmpty(), host = f.host)
-        if (f.locked) edit = s else vm.upsert(s)
+        val s = Server(host = f.host)
+        if (f.locked) { vm.stopScan(); scanning = false; edit = s } else vm.upsert(s)
     })
 }
 

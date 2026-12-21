@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.audiopitx.companion.ui.AudioPiTxTheme
 import fr.audiopitx.companion.ui.ServerScreen
@@ -34,9 +35,12 @@ private fun App() {
     if (server == null) {
         ServersScreen(vm, onOpen = { open = it.id })
     } else {
-        BackHandler { open = null }
+        val ctx = LocalContext.current.applicationContext
         // Un ViewModel par serveur et par adresse / mot de passe : une modification repart d'un état neuf
-        val svm: ServerViewModel = viewModel(key = "${server.id}|${server.host}|${server.password}") { ServerViewModel(server) }
-        ServerScreen(svm, vm, onBack = { open = null })
+        val svm: ServerViewModel = viewModel(key = "${server.id}|${server.host}|${server.password}") { ServerViewModel(server, ctx) }
+        // L'écoute s'arrête en revenant à la liste ; elle continue appli réduite, écran éteint ou après une rotation
+        val back = { svm.player.stop(); open = null }
+        BackHandler { back() }
+        ServerScreen(svm, vm, onBack = back)
     }
 }

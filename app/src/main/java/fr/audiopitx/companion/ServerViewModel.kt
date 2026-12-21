@@ -1,7 +1,9 @@
 package fr.audiopitx.companion
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fr.audiopitx.companion.audio.ListenService
 import fr.audiopitx.companion.audio.VbanPlayer
 import fr.audiopitx.companion.data.PiApi
 import fr.audiopitx.companion.data.readable
@@ -11,6 +13,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -37,7 +42,7 @@ data class Levels(
     }
 }
 
-class ServerViewModel(val server: Server) : ViewModel() {
+class ServerViewModel(val server: Server, private val app: Context) : ViewModel() {
     val api = PiApi(server)
 
     private val _status = MutableStateFlow(Probe())
@@ -61,6 +66,17 @@ class ServerViewModel(val server: Server) : ViewModel() {
 
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val player = VbanPlayer()
+
+    init {
+        // Service de premier plan pendant toute l'écoute : elle continue appli réduite ou écran éteint
+        viewModelScope.launch {
+            player.state.map { it.active }.distinctUntilChanged().drop(1).collect { on ->
+                if (on) ListenService.start(app, player, "Écoute de ${server.label(_status.value.status?.optJSONObject("host")?.optString("hostname"))}",
+                    "${server.host} · touchez pour ouvrir l'appli")
+                else ListenService.stop(app, player)
+            }
+        }
+    }
 
     // ------------------------------------------------------------ relevés
 
@@ -213,6 +229,7 @@ class ServerViewModel(val server: Server) : ViewModel() {
 
     override fun onCleared() {
         player.stop()
+        ListenService.stop(app, player)
     }
 
     private fun JSONObject.toDoubles(): Map<String, Double> =

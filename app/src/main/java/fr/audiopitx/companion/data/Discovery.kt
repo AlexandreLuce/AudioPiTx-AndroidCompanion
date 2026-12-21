@@ -22,8 +22,9 @@ data class Found(val host: String, val hostname: String?, val model: String?, va
  */
 object Discovery {
     private val probe = PiApi.http.newBuilder()
-        .connectTimeout(700, TimeUnit.MILLISECONDS)
-        .readTimeout(1500, TimeUnit.MILLISECONDS)
+        // Un Pi en Wi-Fi (économie d'énergie, résolution ARP) met parfois plus d'une seconde à répondre au premier contact
+        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .readTimeout(3000, TimeUnit.MILLISECONDS)
         .retryOnConnectionFailure(false)
         .build()
 
@@ -36,7 +37,7 @@ object Discovery {
     }
 
     suspend fun scan(prefix: String, onProgress: (Int) -> Unit, onFound: (Found) -> Unit) = coroutineScope {
-        val sem = Semaphore(48)
+        val sem = Semaphore(96)
         var done = 0
         for (i in 1..254) launch(Dispatchers.IO) {
             sem.withPermit { probeHost(prefix + i)?.let { withContext(Dispatchers.Main) { onFound(it) } } }

@@ -33,8 +33,9 @@ data class ListenState(
 /**
  * Écoute du flux de l'émetteur : /api/listen renvoie les paquets VBAN bruts mis bout à bout (comme pour
  * la page web). Ils sont décodés ici et joués par AudioTrack en virgule flottante (24 bits conservés).
- * Le retard est borné par la taille utile du tampon : TARGET au départ, agrandi après chaque coupure (comme
- * la page web) ; un paquet qui n'y entre pas est perdu, ce qui rattrape aussi la dérive d'horloge Pi/téléphone.
+ * Retard visé : TARGET s de son d'avance, agrandi après chaque coupure (comme la page web). Le tampon utile vaut
+ * le double : la moitié libre absorbe les rafales du réseau (Wi-Fi). Un paquet qui n'y entre plus est perdu, ce qui
+ * rattrape aussi la dérive d'horloge Pi/téléphone.
  */
 class VbanPlayer {
     private val _state = MutableStateFlow(ListenState())
@@ -46,6 +47,7 @@ class VbanPlayer {
     private var factor = 1
     private var target = TARGET
     private var lastUnderruns = 0
+    private var headroom = false
     private var accL = 0f
     private var accR = 0f
     private var accN = 0
@@ -148,15 +150,18 @@ class VbanPlayer {
                 accL = 0f; accR = 0f; accN = 0
             }
         }
-        // Tampon utile de TARGET s : ce qui dépasse (rafale réseau, horloge du Pi plus rapide) est perdu,
-        // ce qui borne le retard sans dériver.
         val n = t.write(buf, 0, k * 2, AudioTrack.WRITE_NON_BLOCKING)
-        if (n < k * 2) _state.update { it.copy(drops = it.drops + 1) }
-        // Coupure (réseau irrégulier, Wi-Fi en économie d'énergie) : tampon agrandi de moitié, jusqu'à MAX_TARGET
+        if (n < k * 2) _state.update { it.copy(drops = it.drops + 1) }   // tampon plein : le reste est perdu
+        // Lecture commencée (tampon rempli à TARGET) : la taille utile double, la moitié libre absorbe les rafales
+        if (!headroom && t.playbackHeadPosition > 0) {
+            headroom = true
+            t.bufferSizeInFrames = (t.sampleRate * target * 2).toInt()
+        }
+        // Coupure (réseau irrégulier, Wi-Fi en économie d'énergie) : retard visé agrandi de moitié
         val u = t.underrunCount
         if (u > lastUnderruns && target < MAX_TARGET) {
             target = minOf(MAX_TARGET, target * 1.5)
-            t.bufferSizeInFrames = (t.sampleRate * target).toInt()
+            t.bufferSizeInFrames = (t.sampleRate * target * 2).toInt()
         }
         lastUnderruns = u
         _state.update { it.copy(lastAudioMs = System.currentTimeMillis(), underruns = t.underrunCount) }
@@ -172,13 +177,14 @@ class VbanPlayer {
                 .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                 .setSampleRate(rate)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-            .setBufferSizeInBytes(maxOf(min, (rate * MAX_TARGET).toInt() * 2 * 4))
+            .setBufferSizeInBytes(maxOf(min, (rate * MAX_TARGET * 2).toInt() * 2 * 4))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
             .also {
                 // AudioFlinger ne lit une piste qui démarre qu'une fois ce tampon plein : mise en mémoire de TARGET s
                 target = TARGET
                 lastUnderruns = 0
+                headroom = false
                 it.bufferSizeInFrames = maxOf(min / 8, (rate * target).toInt())
                 it.setVolume(volume * volume)
                 it.play()
