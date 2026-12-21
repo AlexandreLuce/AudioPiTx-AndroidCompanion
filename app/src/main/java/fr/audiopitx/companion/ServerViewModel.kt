@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fr.audiopitx.companion.audio.ListenService
 import fr.audiopitx.companion.audio.VbanPlayer
+import fr.audiopitx.companion.data.ApiException
 import fr.audiopitx.companion.data.PiApi
 import fr.audiopitx.companion.data.readable
 import fr.audiopitx.companion.data.Server
@@ -68,6 +69,10 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
 
     private val _plugins = MutableStateFlow<JSONObject?>(null)
     val plugins: StateFlow<JSONObject?> = _plugins
+
+    /** Plugin Enregistreur (GET /api/console, page 2.15 ou plus) : null s'il n'est pas en marche. */
+    private val _recorder = MutableStateFlow<JSONObject?>(null)
+    val recorder: StateFlow<JSONObject?> = _recorder
 
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
     val busy: StateFlow<Set<String>> = _busy
@@ -143,6 +148,23 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
             }
+        }
+    }
+
+    private suspend fun loadRecorder() {
+        try {
+            _recorder.value = api.get("/api/console").optJSONObject("recorder")
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is ApiException && e.code == 404) _recorder.value = null    // page web antérieure à 2.15
+        }                                                                       // coupure : on garde le dernier état
+    }
+
+    /** Carte de l'enregistreur : relue chaque seconde tant qu'elle est affichée, toutes les 3 s sinon. */
+    suspend fun recorderLoop() {
+        while (true) {
+            loadRecorder()
+            delay(if (_recorder.value == null) 3000 else 1000)
         }
     }
 
@@ -242,6 +264,18 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
             delay(800)
             _plugins.value = api.get("/api/plugins")
         }
+
+    /** Commande du plugin Enregistreur : start, stop, split, auto_on, auto_off. */
+    fun recorder(command: String, what: String) = act("rec", refreshAfter = 0) {
+        try {
+            api.post("/api/plugins", "action" to "command", "id" to "recorder", "command" to command)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            messages.tryEmit("$what : ${e.readable()}")
+        }
+        delay(600)                                      // le plugin traite la demande en moins d'une demi-seconde
+        loadRecorder()
+    }
 
     fun power(action: String) = act("power", if (action == "reboot") "Redémarrage du Pi demandé" else "Extinction du Pi demandée", 0) {
         api.post("/api/power", "action" to action)

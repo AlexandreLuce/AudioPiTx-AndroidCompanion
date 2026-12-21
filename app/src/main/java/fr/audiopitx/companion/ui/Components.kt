@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,9 @@ fun Section(
     accent: Color,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    richSubtitle: AnnotatedString? = null,          // à la place de subtitle (chiffres en gras…)
+    subtitleColor: Color = Pal.muted,
+    borderColor: Color = Pal.line,
     trailing: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -77,7 +81,7 @@ fun Section(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = Pal.card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Pal.line),
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -87,7 +91,9 @@ fun Section(
                 ) { Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp)) }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
-                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Pal.muted,
+                    if (richSubtitle != null) Text(richSubtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    else if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 trailing()

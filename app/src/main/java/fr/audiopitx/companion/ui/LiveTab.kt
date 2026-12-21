@@ -52,6 +52,11 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
     val busy by vm.busy.collectAsState()
     WhileVisible(vm) { vm.levelsLoop() }
 
+    // ---------------------------------------------------------------- enregistreur (plugin en marche)
+    val rec by vm.recorder.collectAsState()
+    WhileVisible(vm, "enregistreur") { vm.recorderLoop() }
+    rec?.let { RecorderCard(vm, it, "rec" in busy) }
+
     // ---------------------------------------------------------------- niveaux
     Section("Niveaux", Icons.Default.GraphicEq, Pal.acc,
         subtitle = lv?.let { audioFmt(it.rate, it.bits, it.ch) + if (it.eqSrc.isNotBlank()) " · égaliseur ${it.eqSrc}" else "" } ?: msg ?: "Connexion…") {

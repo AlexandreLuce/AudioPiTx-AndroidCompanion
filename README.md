@@ -7,6 +7,9 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
 - **Accueil** : tous les émetteurs, leur état en direct, et le flux VBAN en marche ou à l'arrêt sans ouvrir le serveur.
   Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
 - **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
+  **Enregistreur** (AudioPiTx 1.8 ou plus, plugin « Enregistreur » en marche sur le Pi) : sa carte en haut de l'écran,
+  statut En cours / En attente / En pause / Arrêt, durée, taille et fichier pendant l'enregistrement, seuil et place
+  libre sinon, boutons Enregistrer / Arrêter et Nouveau fichier, interrupteur Automatique, lien vers ses fichiers.
 - **Égaliseur** : **gain d'entrée** de −24 à +12 dB (AudioPiTx 1.5 ou plus), courbe de réponse (mêmes biquads que l'émetteur),
   bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande, gain général,
   bypass. **Égaliseur 10 bandes** (AudioPiTx 1.7 ou plus, plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
