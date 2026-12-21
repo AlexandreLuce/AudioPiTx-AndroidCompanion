@@ -15,6 +15,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -33,6 +34,8 @@ class ListenService : Service() {
     private var wifi: WifiManager.WifiLock? = null
     private var wake: PowerManager.WakeLock? = null
     private var session: MediaSessionCompat? = null
+    // Vignette du lecteur (écran verrouillé, volet) : l'icône de l'appli, sinon un carré vide
+    private val art by lazy { ContextCompat.getDrawable(this, R.mipmap.ic_launcher)!!.toBitmap(256, 256) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -46,7 +49,8 @@ class ListenService : Service() {
         val s = session ?: MediaSessionCompat(this, "AudioPiTx").also { session = it }
         s.setMetadata(MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, text).build())
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, text)
+            .putBitmap(MediaMetadataCompat.METADATA_KEY_ART, art).build())
         s.setPlaybackState(PlaybackStateCompat.Builder()
             .setActions(PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP)
             .setState(PlaybackStateCompat.STATE_PLAYING, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f).build())
