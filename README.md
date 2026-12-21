@@ -7,13 +7,19 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
 - **Accueil** : tous les émetteurs, leur état en direct, et le flux VBAN en marche ou à l'arrêt sans ouvrir le serveur.
   Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
 - **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
-- **Égaliseur** : **gain d'entrée** (AudioPiTx 1.5 ou plus), courbe de réponse (mêmes biquads que l'émetteur),
+- **Égaliseur** : **gain d'entrée** de −24 à +12 dB (AudioPiTx 1.5 ou plus), courbe de réponse (mêmes biquads que l'émetteur),
   bandes réglables au doigt sur la courbe, boutons KILL par bande, gain général, bypass.
 - **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs).
 - **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
   d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.
 
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
+
+<p align="center">
+  <img src="docs/img/direct.png" width="260" alt="Onglet Direct : vumètres d'entrée et de sortie sur de la musique, écoute sur le téléphone, état de l'émetteur">
+  <img src="docs/img/egaliseur.png" width="260" alt="Onglet Égaliseur : gain d'entrée de −24 à +12 dB, courbe de l'égaliseur paramétrique, boutons KILL, gain général">
+  <img src="docs/img/systeme.png" width="260" alt="Onglet Système : plugins Analyse audio et Enregistreur, leurs mesures, le lien vers leur page et leurs actions">
+</p>
 
 L'écoute joue le flux à sa fréquence d'origine (96 kHz compris), en 24 bits. Son retard part de 0,15 s,
 s'allonge jusqu'à 0,8 s si le réseau est irrégulier (Wi-Fi en économie d'énergie) et redescend quand il se calme.
