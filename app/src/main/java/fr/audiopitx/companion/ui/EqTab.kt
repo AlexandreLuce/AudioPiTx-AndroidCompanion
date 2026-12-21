@@ -143,7 +143,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     // Gain d'entrée (émetteur 1.10 / page 2.12 ou plus) : avant l'égaliseur et les vumètres d'entrée, même en bypass
     if ("in_gain" in eq) Section("Gain d'entrée", Icons.Default.SettingsInputComponent, Pal.dlna,
         subtitle = "Relève une source trop faible (les cartes ADC n'ont pas de réglage) · viser des crêtes vers −6 dBFS") {
-        Param("Gain", db(eq.v("in_gain")), eq.v("in_gain").toFloat(), -12f..24f, Pal.dlna,
+        Param("Gain", db(eq.v("in_gain")), eq.v("in_gain").toFloat(), -24f..12f, Pal.dlna,
             onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
     }
 
