@@ -78,9 +78,10 @@ class PiApi(val server: Server) {
 
     suspend fun post(path: String, vararg kv: Pair<String, Any?>) = post(path, JSONObject().apply { kv.forEach { (k, v) -> put(k, v) } })
 
-    /** Niveaux en continu (Server-Sent Events, 20 par seconde). */
-    fun levels(): Flow<JSONObject> = callbackFlow {
-        val call = stream.newCall(request("/api/level").build())
+    /** Niveaux en continu (Server-Sent Events, 20 par seconde) ; bands : l'émetteur calcule aussi le niveau
+     *  de chaque bande des égaliseurs (page 2.14 ou plus, sans effet avant). */
+    fun levels(bands: Boolean = false): Flow<JSONObject> = callbackFlow {
+        val call = stream.newCall(request(if (bands) "/api/level?bands=1" else "/api/level").build())
         launch(Dispatchers.IO) {
             try {
                 call.execute().let(::check).use { r ->

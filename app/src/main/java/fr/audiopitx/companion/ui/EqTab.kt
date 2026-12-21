@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,7 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -62,6 +66,15 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** Égaliseur 10 bandes (plugin « Égaliseur 10 bandes » du Pi, page 2.14 ou plus) : une bande par octave. */
+private val GEQ = listOf(31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
+private val GEQ_COL = listOf(0xFFFBBF24, 0xFFF59E0B, 0xFFA3E635, 0xFF4ADE80, 0xFF2DD4BF, 0xFF22D3EE, 0xFF38BDF8,
+    0xFF60A5FA, 0xFF818CF8, 0xFFA78BFA).map { Color(it) }
+private const val LV_LO = -66f                        // échelle des indicateurs (RMS d'une octave, dBFS), comme la page
+private const val LV_HI = -6f
+private fun lvFrac(db: Float?) = if (db == null) 0f else ((db - LV_LO) / (LV_HI - LV_LO)).coerceIn(0f, 1f)
+private val LV_BRUSH = listOf(Color(0xFF15803D), Color(0xFF22C55E), Color(0xFF84CC16), Color(0xFFEAB308), Color(0xFFF97316), Color(0xFFEF4444))
 
 /** Bornes des 4 bandes, identiques à audiopitx-emitter et à la page web (EQ_BANDS). */
 private data class Band(val name: String, val short: String, val fmin: Double, val fmax: Double, val canShelf: Boolean,
@@ -131,12 +144,15 @@ private fun db(v: Double) = (if (v > 0) "+" else "") + nf(v, 1) + " dB"
 @Composable
 fun EqTab(vm: ServerViewModel, st: JSONObject) {
     val eqState by vm.eq.collectAsState()
+    val lv by vm.levels.collectAsState()
     WhileVisible(vm) { vm.loadEq(); vm.eqSyncLoop() }
+    WhileVisible(vm, "niveaux") { vm.levelsLoop(bands = true) }       // indicateurs des bandes
     val eq = eqState ?: run {
         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
     var sel by rememberSaveable { mutableIntStateOf(0) }
+    var gsel by rememberSaveable { mutableIntStateOf(5) }       // bande choisie du 10 bandes (1 kHz)
     val fs = st.obj("emitter")?.optDouble("rate")?.takeIf { it > 0 } ?: 48000.0
     val on = !eq.flag("bypass")
 
@@ -175,6 +191,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
                 ) {
                     Text("KILL", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (k) Color.White else color)
                     Text(b.short, fontSize = 11.sp, color = if (k) Color.White else Pal.muted)
+                    lv?.pbands?.getOrNull(i)?.let { HMeter(it, Modifier.padding(top = 6.dp).width(48.dp).height(5.dp)) }
                 }
             }
         }
@@ -232,6 +249,80 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
                 })
             }) { Text("Réinitialiser") }
         }
+    }
+
+    // ---------------------------------------------------------------- égaliseur 10 bandes (plugin activé sur le Pi)
+    if (eq.flag("geq_on")) {
+        val gOn = !eq.flag("geq_bypass")
+        Section("Égaliseur 10 bandes", Icons.Default.Equalizer, Pal.plugins,
+            subtitle = if (gOn) "Après le paramétrique · touchez une bande pour la régler, deux fois : 0 dB"
+                else "Contourné : le paramétrique reste appliqué",
+            trailing = { Switch(gOn, { vm.setEq(mapOf("geq_bypass" to if (it) 0.0 else 1.0)) }) }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                GEQ.forEachIndexed { i, f ->
+                    val key = "geq_${i + 1}"
+                    GeqFader(Modifier.weight(1f), if (f < 1000) "${f.roundToInt()}" else "${(f / 1000).roundToInt()}k",
+                        eq.v(key), lv?.bands?.getOrNull(i), GEQ_COL[i], gOn, gsel == i,
+                        onSelect = { gsel = i }, onReset = { vm.setEq(mapOf(key to 0.0)) })
+                }
+            }
+            // la bande choisie se règle au curseur horizontal : pas de conflit avec le défilement de la page
+            val gk = "geq_${gsel + 1}"
+            Param("Bande ${hz(GEQ[gsel])}", db(eq.v(gk)), eq.v(gk).toFloat(), -12f..12f, GEQ_COL[gsel],
+                onReset = { vm.setEq(mapOf(gk to 0.0)) }) { vm.setEq(mapOf(gk to snapHalf(it.toDouble()))) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Indicateurs : niveau de sortie de chaque bande", style = MaterialTheme.typography.bodySmall,
+                    color = Pal.muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = { vm.setEq(GEQ.indices.associate { "geq_${it + 1}" to 0.0 }) }) { Text("À plat") }
+            }
+        }
+    }
+}
+
+/** Indicateur horizontal (bandes du paramétrique). */
+@Composable
+private fun HMeter(db: Float, modifier: Modifier) {
+    Canvas(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0x55000000))) {
+        val w = size.width * lvFrac(db)
+        if (w > 0f) drawRect(Brush.horizontalGradient(LV_BRUSH, 0f, size.width), size = Size(w, size.height))
+    }
+}
+
+/** Bande du 10 bandes : gain (curseur dessiné) et, dans le rail, le niveau de la bande. Toucher : la choisir. */
+@Composable
+private fun GeqFader(modifier: Modifier, label: String, gain: Double, level: Float?, color: Color, on: Boolean,
+                     selected: Boolean, onSelect: () -> Unit, onReset: () -> Unit) {
+    val c = if (on) color else Pal.faint
+    Column(
+        modifier.clip(RoundedCornerShape(10.dp)).background(if (selected) color.copy(alpha = 0.14f) else Color.Transparent)
+            .pointerInput(Unit) { detectTapGestures(onTap = { onSelect() }, onDoubleTap = { onSelect(); onReset() }) }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(label, style = Mono.copy(fontSize = 10.sp), color = c, maxLines = 1,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        Canvas(
+            Modifier.padding(vertical = 6.dp).fillMaxWidth().height(170.dp),
+        ) {
+            val w = size.width; val h = size.height
+            val pad = 9.dp.toPx()                                  // demi-hauteur du curseur : ±12 dB restent visibles
+            fun yOfG(g: Double) = pad + ((12.0 - g) / 24.0).toFloat() * (h - 2 * pad)
+            // rail : indicateur de niveau de la bande, du bas vers le haut
+            val rw = 8.dp.toPx(); val rx = (w - rw) / 2
+            drawRoundRect(Color(0x55000000), Offset(rx, pad), Size(rw, h - 2 * pad), CornerRadius(rw / 2))
+            val lh = (h - 2 * pad) * lvFrac(level)
+            if (lh > 0f) drawRoundRect(Brush.verticalGradient(LV_BRUSH.reversed(), pad, h - pad),
+                Offset(rx, h - pad - lh), Size(rw, lh), CornerRadius(rw / 2))
+            // 0 dB, puis le gain (trait de couleur depuis 0 dB) et le curseur
+            val y0 = yOfG(0.0); val yg = yOfG(gain)
+            drawLine(Color(0x40FFFFFF), Offset(rx - 5.dp.toPx(), y0), Offset(rx + rw + 5.dp.toPx(), y0), 1.dp.toPx())
+            drawLine(c.copy(alpha = 0.8f), Offset(w / 2, y0), Offset(w / 2, yg), 2.dp.toPx())
+            val tw = (w - 2.dp.toPx()).coerceAtMost(28.dp.toPx()); val th = 2 * pad - 4.dp.toPx()
+            drawRoundRect(c, Offset((w - tw) / 2, yg - th / 2), Size(tw, th), CornerRadius(4.dp.toPx()))
+            drawLine(Pal.ink, Offset((w - tw) / 2 + 4.dp.toPx(), yg), Offset((w + tw) / 2 - 4.dp.toPx(), yg), 2.dp.toPx())
+        }
+        Text((if (gain > 0) "+" else "") + nf(gain, 1), style = Mono.copy(fontSize = 10.sp), color = if (on) Pal.text else Pal.faint,
+            maxLines = 1)
     }
 }
 

@@ -8,9 +8,12 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
   Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
 - **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
 - **Égaliseur** : **gain d'entrée** de −24 à +12 dB (AudioPiTx 1.5 ou plus), courbe de réponse (mêmes biquads que l'émetteur),
-  bandes réglables au doigt sur la courbe, boutons KILL par bande, gain général, bypass. Seul le réglage touché est envoyé,
-  et l'écran suit en une seconde les changements faits ailleurs (page web, autre téléphone, contrôleur MIDI).
-  Mettre les Pi en AudioPiTx 1.6.1 ou plus : avant, un réglage changé depuis l'appli remettait les autres bandes par défaut.
+  bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande, gain général,
+  bypass. **Égaliseur 10 bandes** (AudioPiTx 1.7 ou plus, plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
+  et leurs indicateurs de niveau ; toucher une bande la choisit et le curseur en dessous règle son gain (toucher deux fois :
+  0 dB), avec bypass et « À plat ». Seul le réglage touché est envoyé, et l'écran suit en une seconde les changements faits
+  ailleurs (page web, autre téléphone, contrôleur MIDI). Mettre les Pi en AudioPiTx 1.6.1 ou plus : avant, un réglage
+  changé depuis l'appli remettait les autres bandes par défaut.
 - **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs).
 - **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
   d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.
@@ -18,9 +21,10 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
 
 <p align="center">
-  <img src="docs/img/direct.png" width="260" alt="Onglet Direct : vumètres d'entrée et de sortie sur de la musique, écoute sur le téléphone, état de l'émetteur">
-  <img src="docs/img/egaliseur.png" width="260" alt="Onglet Égaliseur : gain d'entrée de −24 à +12 dB, courbe de l'égaliseur paramétrique, boutons KILL, gain général">
-  <img src="docs/img/systeme.png" width="260" alt="Onglet Système : plugins Analyse audio et Enregistreur, leurs mesures, le lien vers leur page et leurs actions">
+  <img src="docs/img/direct.png" width="200" alt="Onglet Direct : vumètres d'entrée et de sortie sur de la musique, écoute sur le téléphone, état de l'émetteur">
+  <img src="docs/img/egaliseur.png" width="200" alt="Onglet Égaliseur : gain d'entrée de −24 à +12 dB, courbe de l'égaliseur paramétrique, boutons KILL avec le niveau de chaque bande, gain général">
+  <img src="docs/img/egaliseur-10-bandes.png" width="200" alt="Onglet Égaliseur, plus bas : égaliseur 10 bandes, niveau de chaque bande sur de la musique, bande 1 kHz choisie et son curseur de gain">
+  <img src="docs/img/systeme.png" width="200" alt="Onglet Système : plugins Analyse audio et Enregistreur, leurs mesures, le lien vers leur page et leurs actions">
 </p>
 
 L'écoute joue le flux à sa fréquence d'origine (96 kHz compris), en 24 bits. Son retard part de 0,15 s,

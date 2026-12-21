@@ -29,6 +29,8 @@ data class Levels(
     val input: List<Meter>, val output: List<Meter>, val stall: Boolean, val vban: Boolean,
     val rate: Int, val bits: Int, val ch: Int, val packets: Long, val errors: Long, val xruns: Long, val eqSrc: String,
     val inGain: Double = 0.0,                   // gain d'entrée (émetteur 1.10 ou plus), déjà inclus dans « input »
+    val bands: List<Float>? = null,             // niveau de sortie de chaque bande du 10 bandes, dBFS (émetteur 1.11)
+    val pbands: List<Float>? = null,            // idem, bandes du paramétrique
 ) {
     companion object {
         private fun meters(a: JSONArray?) = List(2) { i ->
@@ -36,10 +38,13 @@ data class Levels(
             Meter(m?.optDouble(0, -120.0)?.toFloat() ?: -120f, m?.optDouble(1, -120.0)?.toFloat() ?: -120f, (m?.optInt(2) ?: 0) > 0)
         }
 
+        private fun list(a: JSONArray?) = a?.let { List(it.length()) { i -> it.optDouble(i, -120.0).toFloat() } }
+
         fun parse(o: JSONObject): Levels? = if (o.has("in")) Levels(
             meters(o.optJSONArray("in")), meters(o.optJSONArray("out")), o.optInt("stall") != 0, o.optInt("vban", 1) != 0,
             o.optInt("rate"), o.optInt("bits"), o.optInt("ch"), o.optLong("pk"), o.optLong("err"), o.optLong("xrun"),
             o.optString("eq_src"), o.optJSONObject("eq")?.optDouble("in_gain", 0.0) ?: 0.0,
+            list(o.optJSONArray("bands")), list(o.optJSONArray("pbands")),
         ) else null
     }
 }
@@ -98,11 +103,11 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         }
     }
 
-    /** Niveaux en continu, reconnectés après une coupure. */
-    suspend fun levelsLoop() {
+    /** Niveaux en continu, reconnectés après une coupure ; bands : niveaux par bande des égaliseurs en plus. */
+    suspend fun levelsLoop(bands: Boolean = false) {
         while (true) {
             try {
-                api.levels().collect { o ->
+                api.levels(bands).collect { o ->
                     val lv = Levels.parse(o)
                     _levels.value = lv
                     _levelMsg.value = if (lv == null) o.optString("error", "Aucune mesure") else null
