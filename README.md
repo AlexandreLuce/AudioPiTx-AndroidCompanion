@@ -24,7 +24,7 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
 
 <p align="center">
-  <img src="docs/img/direct.png" width="200" alt="Onglet Direct : vumètres d'entrée et de sortie sur de la musique, écoute sur le téléphone, état de l'émetteur">
+  <img src="docs/img/direct.png" width="200" alt="Onglet Direct : enregistreur en cours (durée, taille, fichier, Arrêter, Nouveau fichier, Automatique), vumètres d'entrée et de sortie sur de la musique, écoute sur le téléphone">
   <img src="docs/img/egaliseur.png" width="200" alt="Onglet Égaliseur : gain d'entrée de −24 à +12 dB, courbe de l'égaliseur paramétrique, boutons KILL avec le niveau de chaque bande, gain général">
   <img src="docs/img/egaliseur-10-bandes.png" width="200" alt="Onglet Égaliseur, plus bas : égaliseur 10 bandes, niveau de chaque bande sur de la musique, bande 1 kHz choisie et son curseur de gain">
   <img src="docs/img/systeme.png" width="200" alt="Onglet Système : plugins Analyse audio et Enregistreur, leurs mesures, le lien vers leur page et leurs actions">
