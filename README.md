@@ -14,8 +14,10 @@ rien à installer sur les Pi (page web 2.10 ou plus récente).
 
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
 
-L'écoute joue les flux 88,2 et 96 kHz à la moitié de leur fréquence (suffisant pour contrôler le son) ; son retard
-part de 0,15 s et s'allonge jusqu'à 0,8 s si le réseau est irrégulier (Wi-Fi en économie d'énergie). Elle continue
+L'écoute joue le flux à sa fréquence d'origine (96 kHz compris), en 24 bits. Son retard part de 0,15 s,
+s'allonge jusqu'à 0,8 s si le réseau est irrégulier (Wi-Fi en économie d'énergie) et redescend quand il se calme.
+Un rééchantillonnage très fin (± 0,5 %) compense l'écart d'horloge entre le Pi et le téléphone sans jeter de son,
+et les rares coupures passent par un fondu : pas de clic. Elle continue
 appli réduite ou téléphone verrouillé : un lecteur apparaît alors sur l'écran verrouillé, sa touche pause l'arrête.
 
 ## Installation

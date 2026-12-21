@@ -71,11 +71,13 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
     Section("Écoute sur le téléphone", Icons.Default.Headphones, Pal.acc2,
         subtitle = when {
             ls.error != null -> ls.error
-            !ls.active -> "Le son du Pi, tel qu'il est envoyé (retard ≈ 0,1 à 0,3 s)"
+            !ls.active -> "Le son du Pi, tel qu'il est envoyé, en pleine qualité (retard ≈ 0,2 s)"
             tick >= 0 && !ls.receiving -> "En attente du flux (émetteur arrêté ou sans signal ?)"
             else -> audioFmt(ls.rate, ls.bits, ls.channels) +
+                (if (ls.halfRate) " (joué à mi-fréquence)" else "") +
+                " · retard ${ls.delayMs} ms" +
                 (if (ls.underruns > 0) " · ${ls.underruns} coupure(s)" else "") +
-                (if (ls.drops > 0) " · ${ls.drops} paquet(s) sauté(s)" else "")
+                (if (ls.drops > 0) " · ${ls.drops} saut(s)" else "")
         }) {
         Button(
             onClick = {
