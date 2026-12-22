@@ -32,6 +32,7 @@ data class Levels(
     val inGain: Double = 0.0,                   // gain d'entrée (émetteur 1.10 ou plus), déjà inclus dans « input »
     val bands: List<Float>? = null,             // niveau de sortie de chaque bande du 10 bandes, dBFS (émetteur 1.11)
     val pbands: List<Float>? = null,            // idem, bandes du paramétrique
+    val bitperfect: Boolean? = null,            // sortie identique au bit près à la carte (moteur 2.1 ou plus)
 ) {
     companion object {
         private fun meters(a: JSONArray?) = List(2) { i ->
@@ -46,6 +47,7 @@ data class Levels(
             o.optInt("rate"), o.optInt("bits"), o.optInt("ch"), o.optLong("pk"), o.optLong("err"), o.optLong("xrun"),
             o.optString("eq_src"), o.optJSONObject("eq")?.optDouble("in_gain", 0.0) ?: 0.0,
             list(o.optJSONArray("bands")), list(o.optJSONArray("pbands")),
+            if (o.has("bitperfect")) o.optInt("bitperfect") != 0 else null,
         ) else null
     }
 }
@@ -252,6 +254,29 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
             "DLNA_PROFILE" to c.optString("DLNA_PROFILE").ifBlank { "wav" },
             "DLNA_LENGTH" to c.optString("DLNA_LENGTH").ifBlank { "none" })
     }
+
+    /** Flux Snapcast : le Pi exige tous les réglages à chaque envoi ; ceux qui ne changent pas sont repris. */
+    fun snapcastSave(values: Map<String, String>, done: String = "Réglages Snapcast enregistrés") = act("sc", done, 2500) {
+        val c = conf("snapcast")
+        val keys = listOf("SNAPCAST_ENABLED", "SNAPCAST_MODE", "SNAPCAST_NAME", "SNAPCAST_CODEC", "SNAPCAST_BUFFER",
+            "SNAPCAST_CONTROL", "SNAPCAST_HOST", "SNAPCAST_PORT")
+        val def = mapOf("SNAPCAST_ENABLED" to "0", "SNAPCAST_MODE" to "local", "SNAPCAST_NAME" to "AudioPiTx",
+            "SNAPCAST_CODEC" to "flac", "SNAPCAST_BUFFER" to "1000", "SNAPCAST_CONTROL" to "1", "SNAPCAST_HOST" to "",
+            "SNAPCAST_PORT" to "4953")
+        api.post("/api/snapcast", JSONObject(keys.associateWith { k ->
+            values[k] ?: c.optString(k).takeIf { c.has(k) && (it.isNotBlank() || k == "SNAPCAST_HOST") } ?: def[k]!! } as Map<*, *>))
+    }
+
+    fun snapcast(on: Boolean) = snapcastSave(mapOf("SNAPCAST_ENABLED" to if (on) "1" else "0"),
+        if (on) "Snapcast activé" else "Snapcast désactivé")
+
+    /** Lecteur Snapcast : volume et coupure, ou retard propre (ms). */
+    fun snapClient(id: String, volume: Int? = null, muted: Boolean? = null, latency: Int? = null) =
+        act("sc:$id", refreshAfter = 400) {
+            val body = JSONObject().put("id", id)
+            if (latency != null) body.put("latency", latency) else body.put("volume", volume).put("muted", muted)
+            api.post("/api/snapcast/client", body)
+        }
 
     fun dlnaCmd(action: String, udn: String = "", volume: Int? = null, done: String? = null) =
         act("dl:$action:$udn", done, if (action == "search") 4000L else 500L) {

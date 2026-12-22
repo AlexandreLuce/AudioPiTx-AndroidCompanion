@@ -18,6 +18,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.SpeakerGroup
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,6 +65,7 @@ fun OutputsTab(vm: ServerViewModel, st: JSONObject) {
     VbanSection(vm, st, busy)
     SendspinSection(vm, st, busy)
     DlnaSection(vm, st, busy)
+    SnapcastSection(vm, st, busy)
 }
 
 @Composable
@@ -300,4 +304,164 @@ private fun DlnaSection(vm: ServerViewModel, st: JSONObject, busy: Set<String>) 
             }
         }
     }
+}
+
+// ------------------------------------------------------------------------- Snapcast
+
+val SNAP = Color(0xFFFB923C)
+private val SC_CODECS = listOf("flac" to "FLAC", "pcm" to "PCM", "opus" to "Opus")
+
+@Composable
+private fun SnapcastSection(vm: ServerViewModel, st: JSONObject, busy: Set<String>) {
+    val sc = st.obj("snapcast") ?: return                // page antérieure à 2.21
+    val c = sc.obj("conf") ?: JSONObject()
+    val s = sc.obj("status")
+    val on = c.str("SNAPCAST_ENABLED") == "1"
+    val local = c.str("SNAPCAST_MODE") != "remote"
+    val state = snapcastState(st)!!
+    var edit by remember { mutableStateOf(false) }
+    val volumes = remember { mutableStateMapOf<String, Float>() }
+    Section("Snapcast · multi-pièces", Icons.Default.SpeakerGroup, SNAP,
+        subtitle = "« ${c.str("SNAPCAST_NAME").ifBlank { "AudioPiTx" }} » · ${state.text.lowercase()}",
+        trailing = { Switch(on, { vm.snapcast(it) }, enabled = sc.optBoolean("installed") && "sc" !in busy, colors = sw(SNAP)) }) {
+        if (!sc.optBoolean("installed")) {
+            Text("Service Snapcast absent : relancer sudo ./install.sh.", color = Pal.muted, style = MaterialTheme.typography.bodySmall)
+            return@Section
+        }
+        Kv("Mode", if (local) "serveur intégré au Pi" else "vers le serveur ${c.str("SNAPCAST_HOST")} : ${c.str("SNAPCAST_PORT")}")
+        if (local) {
+            Kv("Codec", (SC_CODECS.firstOrNull { it.first == c.str("SNAPCAST_CODEC") }?.second ?: c.str("SNAPCAST_CODEC")) +
+                " · retard ${c.str("SNAPCAST_BUFFER")} ms")
+            Kv("Contrôle", if (c.str("SNAPCAST_CONTROL") == "0") "réservé au Pi" else "ouvert au réseau (Snapweb, applis Snapcast)")
+        }
+        if (s != null && on) {
+            val f = s.optJSONArray("format")
+            if (f != null) Kv("Flux", audioFmt(f.optInt(0), f.optInt(1), f.optInt(2)))
+            val n = listOf("overflows", "lost", "jumps").sumOf { s.optLong(it) }
+            if (n > 0) Kv("Incidents depuis le démarrage", n.toString(), Pal.warn)
+            val ctl = s.obj("control")
+            if (ctl != null && ctl.str("error").isNotBlank()) Kv("Serveur", ctl.str("error"), Pal.bad)
+        }
+        OutlinedButton(onClick = { edit = true }, enabled = "sc" !in busy, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Modifier les réglages")
+        }
+        val cl = s?.optJSONArray("clients")
+        val clients = (0 until (cl?.length() ?: 0)).map { cl!!.getJSONObject(it) }
+        if (on && s != null) {
+            Text("Lecteurs", style = MaterialTheme.typography.labelLarge, color = Pal.muted)
+            if (clients.isEmpty()) Text("Aucun lecteur : lancez snapclient (ou l'appli Snapcast) sur un appareil de la maison.",
+                color = Pal.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        for (k in clients) {
+            val id = k.str("id")
+            val conn = k.optBoolean("connected")
+            val muted = k.optBoolean("muted")
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(if (conn) SNAP.copy(alpha = 0.10f) else Pal.card2).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(k.str("name").ifBlank { k.str("host") }, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                        Text(listOf(k.str("ip"), k.str("version").takeIf { it.isNotBlank() }?.let { "snapclient $it" } ?: "")
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = Pal.muted, maxLines = 1)
+                    }
+                    Pill(if (conn) "Connecté" else "Déconnecté", if (conn) Pal.ok else Pal.faint)
+                }
+                if (conn) Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.snapClient(id, k.optInt("volume"), !muted) }, enabled = "sc:$id" !in busy) {
+                        Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            if (muted) "Remettre le son" else "Couper le son", tint = if (muted) Pal.bad else Pal.muted)
+                    }
+                    val v = volumes[id] ?: k.optInt("volume").toFloat()
+                    Slider(v, { volumes[id] = it }, Modifier.weight(1f), valueRange = 0f..100f,
+                        onValueChangeFinished = { volumes[id]?.let { vm.snapClient(id, it.toInt(), muted) }; volumes.remove(id) },
+                        colors = SliderDefaults.colors(thumbColor = SNAP, activeTrackColor = SNAP))
+                    Text("${v.toInt()} %", style = MaterialTheme.typography.labelMedium, color = Pal.muted,
+                        modifier = Modifier.width(44.dp))
+                }
+                if (conn) {
+                    val lat = volumes["lat:$id"] ?: k.optInt("latency").toFloat()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Retard propre", style = MaterialTheme.typography.bodySmall, color = Pal.muted, modifier = Modifier.width(96.dp))
+                        Slider(lat, { volumes["lat:$id"] = it }, Modifier.weight(1f), valueRange = 0f..300f,
+                            onValueChangeFinished = { volumes["lat:$id"]?.let { vm.snapClient(id, latency = it.toInt()) }; volumes.remove("lat:$id") },
+                            colors = SliderDefaults.colors(thumbColor = SNAP, activeTrackColor = SNAP.copy(alpha = 0.6f)))
+                        Text("${lat.toInt()} ms", style = MaterialTheme.typography.labelMedium, color = Pal.muted,
+                            modifier = Modifier.width(52.dp))
+                    }
+                }
+            }
+        }
+    }
+    if (edit) SnapcastDialog(c, onDismiss = { edit = false }) { vm.snapcastSave(it); edit = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SnapcastDialog(c: JSONObject, onDismiss: () -> Unit, onSave: (Map<String, String>) -> Unit) {
+    var mode by remember { mutableStateOf(if (c.str("SNAPCAST_MODE") == "remote") "remote" else "local") }
+    var name by remember { mutableStateOf(c.str("SNAPCAST_NAME").ifBlank { "AudioPiTx" }) }
+    var codec by remember { mutableStateOf(c.str("SNAPCAST_CODEC").ifBlank { "flac" }) }
+    var buffer by remember { mutableStateOf(c.str("SNAPCAST_BUFFER").ifBlank { "1000" }) }
+    var control by remember { mutableStateOf(c.str("SNAPCAST_CONTROL") != "0") }
+    var host by remember { mutableStateOf(c.str("SNAPCAST_HOST")) }
+    var port by remember { mutableStateOf(c.str("SNAPCAST_PORT").ifBlank { "4953" }) }
+    val nameOk = Regex("^[A-Za-z0-9_.\\-]{1,32}$").matches(name)
+    val bufOk = buffer.toIntOrNull()?.let { it in 100..9999 } == true
+    val hostOk = mode == "local" || Regex("^[A-Za-z0-9][A-Za-z0-9.\\-]{0,252}$|^[0-9A-Fa-f:]{2,39}$").matches(host)
+    val portOk = port.toIntOrNull()?.let { it in 1..65535 } == true
+
+    @Composable
+    fun Choice(opts: List<Pair<String, String>>, value: String, set: (String) -> Unit) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            opts.forEachIndexed { i, (k, t) ->
+                SegmentedButton(value == k, { set(k) }, SegmentedButtonDefaults.itemShape(i, opts.size), icon = {}) {
+                    Text(t, fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pal.card2,
+        title = { Text("Flux Snapcast") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice(listOf("local" to "Serveur intégré", "remote" to "Serveur existant"), mode) { mode = it }
+                OutlinedTextField(name, { name = it.trim() }, label = { Text("Nom du flux") }, singleLine = true, isError = !nameOk,
+                    supportingText = { Text("Lettres, chiffres, « _ », « - » et « . »") })
+                if (mode == "local") {
+                    Text("Codec", style = MaterialTheme.typography.labelMedium, color = Pal.muted)
+                    Choice(SC_CODECS, codec) { codec = it }
+                    OutlinedTextField(buffer, { buffer = it.filter(Char::isDigit) }, label = { Text("Retard de bout en bout (ms)") },
+                        singleLine = true, isError = !bufOk, supportingText = { Text("Plus grand = plus robuste en Wi-Fi (1000 conseillé)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Contrôle ouvert au réseau (Snapweb, applis)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(control, { control = it }, colors = sw(SNAP))
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(host, { host = it.trim() }, label = { Text("Serveur") }, singleLine = true, isError = !hostOk,
+                            modifier = Modifier.weight(0.65f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                        OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true,
+                            isError = !portOk, modifier = Modifier.weight(0.35f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                    Text("Source TCP « mode=server » à ajouter à la configuration du serveur (la page web donne la ligne).",
+                        style = MaterialTheme.typography.bodySmall, color = Pal.muted)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = nameOk && bufOk && hostOk && portOk, onClick = {
+                onSave(mapOf("SNAPCAST_MODE" to mode, "SNAPCAST_NAME" to name, "SNAPCAST_CODEC" to codec, "SNAPCAST_BUFFER" to buffer,
+                    "SNAPCAST_CONTROL" to if (control) "1" else "0", "SNAPCAST_HOST" to host, "SNAPCAST_PORT" to port))
+            }) { Text("Enregistrer") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
 }

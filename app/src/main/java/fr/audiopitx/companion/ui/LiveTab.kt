@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsInputComponent
@@ -57,9 +58,29 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
     WhileVisible(vm, "enregistreur") { vm.recorderLoop() }
     rec?.let { RecorderCard(vm, it, "rec" in busy) }
 
+    // ---------------------------------------------------------------- santé des flux et connexion (page 2.23 ou plus)
+    healthState(st)?.let { h ->
+        val net = networkState(st)
+        Section("Santé des flux", Icons.Default.MonitorHeart, h.color, subtitle = h.text + " · dernière minute",
+            trailing = { net?.let { Pill(it.text, it.color) } }) {
+            for (l in healthLines(st)) Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(l.color, 8); Spacer(Modifier.width(8.dp))
+                Text(l.text, style = MaterialTheme.typography.bodySmall, color = Pal.text)
+            }
+            st.obj("network")?.let { n ->
+                val p = n.obj("ping")
+                if (n.str("link") == "wifi" && n.has("signal")) Kv("Wi-Fi du Pi", "signal ${n.optInt("signal")} % · ${n.optInt("level_dbm")} dBm")
+                if (p != null && p.optInt("count") > 0) Kv("Ping vers la box",
+                    "moyenne ${nf(p.optDouble("avg_ms", 0.0), 1)} ms · pointe ${nf(p.optDouble("max_ms", 0.0), 1)} ms · ${p.optInt("loss_pct")} % perdus")
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- niveaux
     Section("Niveaux", Icons.Default.GraphicEq, Pal.acc,
-        subtitle = lv?.let { audioFmt(it.rate, it.bits, it.ch) + if (it.eqSrc.isNotBlank()) " · égaliseur ${it.eqSrc}" else "" } ?: msg ?: "Connexion…") {
+        subtitle = lv?.let { audioFmt(it.rate, it.bits, it.ch) + if (it.eqSrc.isNotBlank()) " · égaliseur ${it.eqSrc}" else "" } ?: msg ?: "Connexion…",
+        // BitPerfect (moteur 2.1 ou plus) : allumé quand la sortie est identique au bit près à la carte ADC
+        trailing = { lv?.bitperfect?.takeIf { lv?.stall != true }?.let { Pill("BitPerfect", if (it) Pal.acc else Pal.faint) } }) {
         if (lv?.stall == true) Pill("Pas de signal I2S : vérifier l'ADC et ses horloges", Pal.warn, Modifier.fillMaxWidth())
         val g = lv?.inGain ?: 0.0
         VuMeter(if (g == 0.0) "Entrée (ADC)" else "Entrée (ADC, gain ${if (g > 0) "+" else ""}${nf(g, 1)} dB)", lv?.input)

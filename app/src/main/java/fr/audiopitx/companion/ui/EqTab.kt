@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -155,6 +156,8 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     var gsel by rememberSaveable { mutableIntStateOf(5) }       // bande choisie du 10 bandes (1 kHz)
     val fs = st.obj("emitter")?.optDouble("rate")?.takeIf { it > 0 } ?: 48000.0
     val on = !eq.flag("bypass")
+    // Égaliseur paramétrique : plugin « Égaliseur paramétrique » activé sur le Pi (page 2.24 ou plus ; avant : toujours là)
+    val peqOn = "eq_on" !in eq || eq.flag("eq_on")
 
     // Gain d'entrée (émetteur 1.10 / page 2.12 ou plus) : avant l'égaliseur et les vumètres d'entrée, même en bypass
     if ("in_gain" in eq) Section("Gain d'entrée", Icons.Default.SettingsInputComponent, Pal.dlna,
@@ -163,6 +166,11 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
             onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
     }
 
+    if (!peqOn && !eq.flag("geq_on") && !eq.flag("flt_on")) Section("Aucun traitement", Icons.Default.Tune, Pal.muted,
+        subtitle = "L'égaliseur paramétrique, l'égaliseur 10 bandes et le filtre résonant sont des plugins : "
+            + "ajoutez-les depuis l'onglet Plugins de la page web") {}
+
+    if (peqOn) {
     Section("Égaliseur paramétrique", Icons.Default.Tune, Pal.acc,
         subtitle = if (on) "4 bandes + gain général · glissez les points sur la courbe"
             else if ("in_gain" in eq) "Contourné : ni égaliseur ni gain général (le gain d'entrée reste appliqué)"
@@ -250,6 +258,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
             }) { Text("Réinitialiser") }
         }
     }
+    }
 
     // ---------------------------------------------------------------- égaliseur 10 bandes (plugin activé sur le Pi)
     if (eq.flag("geq_on")) {
@@ -276,6 +285,92 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
                 TextButton(onClick = { vm.setEq(GEQ.indices.associate { "geq_${it + 1}" to 0.0 }) }) { Text("À plat") }
             }
         }
+    }
+
+    if (eq.flag("flt_on")) FilterSection(vm, eq, fs)
+}
+
+// ---------------------------------------------------------------- filtre résonant (plugin activé sur le Pi)
+private val FLT = Color(0xFFF472B6)
+private val FLT_TYPES = listOf("Passe-bas", "Passe-haut", "Passe-bande")
+private const val FLT_QMAX = 12.0
+
+/** Q de chaque étage pour une résonance r (0 à 100 %), comme audiopitx-engine. */
+private fun fltQ(type: Int, slope: Boolean, r: Double): List<Double> {
+    val t = r / 100.0
+    val q1 = sqrt(0.5) * (FLT_QMAX / sqrt(0.5)).pow(t)
+    return if (type != 2 && slope) listOf(0.5411961, 1.306563 * (FLT_QMAX / 1.306563).pow(t)) else if (slope) listOf(q1, q1) else listOf(q1)
+}
+
+/** Réponse du filtre réglé à la fréquence f, dB (gain compris) : filtres du « Audio EQ Cookbook ». */
+private fun fltDb(eq: Map<String, Double>, f: Double, fs: Double): Double {
+    val type = eq.v("flt_type").roundToInt()
+    val w0 = 2 * PI * eq.v("flt_freq").coerceAtMost(0.45 * fs) / fs
+    val w = 2 * PI * f.coerceAtMost(0.499 * fs) / fs
+    val c = cos(w0)
+    var db = eq.v("flt_gain")
+    for (q in fltQ(type, eq.flag("flt_slope"), eq.v("flt_res"))) {
+        val al = sin(w0) / (2 * q)
+        val b = when (type) { 0 -> doubleArrayOf((1 - c) / 2, 1 - c, (1 - c) / 2); 1 -> doubleArrayOf((1 + c) / 2, -(1 + c), (1 + c) / 2)
+            else -> doubleArrayOf(al, 0.0, -al) }
+        val a = doubleArrayOf(1 + al, -2 * c, 1 - al)
+        val nr = b[0] + b[1] * cos(w) + b[2] * cos(2 * w); val ni = -(b[1] * sin(w) + b[2] * sin(2 * w))
+        val dr = a[0] + a[1] * cos(w) + a[2] * cos(2 * w); val di = -(a[1] * sin(w) + a[2] * sin(2 * w))
+        db += 10 * log10((nr * nr + ni * ni) / (dr * dr + di * di))
+    }
+    return db
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSection(vm: ServerViewModel, eq: Map<String, Double>, fs: Double) {
+    val on = !eq.flag("flt_bypass")
+    val type = eq.v("flt_type").roundToInt().coerceIn(0, 2)
+    val slope = eq.flag("flt_slope")
+    val peak = (0..120).maxOf { fltDb(eq, F_LO * (F_HI / F_LO).pow(it / 120.0), fs) }
+    Section("Filtre résonant", Icons.Default.FilterAlt, FLT,
+        subtitle = if (on) "${FLT_TYPES[type]} ${hz(eq.v("flt_freq"))} · ${if (slope) 24 else 12} dB par octave · après les égaliseurs"
+            else "Contourné : le son passe sans filtre",
+        trailing = { Switch(on, { vm.setEq(mapOf("flt_bypass" to if (it) 0.0 else 1.0)) }) }) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            FLT_TYPES.forEachIndexed { i, t ->
+                SegmentedButton(type == i, { vm.setEq(mapOf("flt_type" to i.toDouble())) }, SegmentedButtonDefaults.itemShape(i, 3),
+                    colors = SegmentedButtonDefaults.colors(activeContainerColor = FLT.copy(alpha = 0.22f), activeContentColor = FLT),
+                    icon = {}) { Text(t, maxLines = 1, fontSize = 12.sp) }
+            }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(false to "12 dB / octave", true to "24 dB / octave").forEachIndexed { i, (v, t) ->
+                SegmentedButton(slope == v, { vm.setEq(mapOf("flt_slope" to if (v) 1.0 else 0.0)) }, SegmentedButtonDefaults.itemShape(i, 2),
+                    colors = SegmentedButtonDefaults.colors(activeContainerColor = FLT.copy(alpha = 0.22f), activeContentColor = FLT),
+                    icon = {}) { Text(t, maxLines = 1, fontSize = 12.sp) }
+            }
+        }
+        // courbe de réponse : de -36 à +24 dB
+        Canvas(Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(12.dp)).background(Pal.ink)) {
+            val w = size.width; val h = size.height
+            fun y(db: Double) = ((24.0 - db.coerceIn(-36.0, 24.0)) / 60.0).toFloat() * h
+            for (d in listOf(-24.0, -12.0, 0.0, 12.0)) drawLine(Color(if (d == 0.0) 0x40FFFFFF else 0x14FFFFFF), Offset(0f, y(d)), Offset(w, y(d)), 1.dp.toPx())
+            for (f in listOf(100.0, 1000.0, 10000.0)) { val x = xOf(f) * w; drawLine(Color(0x14FFFFFF), Offset(x, 0f), Offset(x, h), 1.dp.toPx()) }
+            val path = Path()
+            for (i in 0..160) {
+                val x = i / 160f
+                val yy = y(fltDb(eq, fOf(x), fs))
+                if (i == 0) path.moveTo(0f, yy) else path.lineTo(x * w, yy)
+            }
+            drawPath(path, if (on) FLT else Pal.faint, style = Stroke(2.5.dp.toPx()))
+        }
+        val lr = ln(F_HI / F_LO)
+        Param("Fréquence", hz(eq.v("flt_freq")), (ln(eq.v("flt_freq") / F_LO) / lr).toFloat(), 0f..1f, FLT,
+            onReset = { vm.setEq(mapOf("flt_freq" to 1000.0)) }) {
+            vm.setEq(mapOf("flt_freq" to snapHz(F_LO * (F_HI / F_LO).pow(it.toDouble()))))
+        }
+        Param("Résonance", "${eq.v("flt_res").roundToInt()} %", eq.v("flt_res").toFloat(), 0f..100f, FLT,
+            onReset = { vm.setEq(mapOf("flt_res" to 25.0)) }) { vm.setEq(mapOf("flt_res" to it.roundToInt().toDouble())) }
+        Param("Gain du filtre", db(eq.v("flt_gain")), eq.v("flt_gain").toFloat(), -24f..12f, FLT,
+            onReset = { vm.setEq(mapOf("flt_gain" to 0.0)) }) { vm.setEq(mapOf("flt_gain" to snapHalf(it.toDouble()))) }
+        Text("Gain maximal ${db(peak)}" + if (peak > 6) " : baisser le gain si la sortie sature" else "",
+            style = MaterialTheme.typography.bodySmall, color = if (peak > 6) Pal.warn else Pal.muted)
     }
 }
 

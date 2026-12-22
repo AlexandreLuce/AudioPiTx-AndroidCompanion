@@ -1,8 +1,8 @@
 # AudioPiTx Android Companion
 
 Appli Android de pilotage des émetteurs [AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx)
-(entrée ligne réseau Raspberry Pi : VBAN, Sendspin, DLNA). Elle utilise l'API HTTP de leur page web :
-rien à installer sur les Pi (AudioPiTx 0.9.0 ou plus récent).
+(entrée ligne réseau Raspberry Pi : VBAN, Sendspin, DLNA, Snapcast). Elle utilise l'API HTTP de leur page web :
+rien à installer sur les Pi (AudioPiTx 0.9.2 ou plus récent).
 
 **Statut : version 0.9 (préversion)**, comme AudioPiTx : essayée sur deux Pi, un téléphone et l'émulateur, pas encore
 sur assez de configurations pour être déclarée prête pour la production. Retours bienvenus
@@ -10,17 +10,22 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
 
 - **Accueil** : tous les émetteurs, leur état en direct, et le flux VBAN en marche ou à l'arrêt sans ouvrir le serveur.
   Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
-- **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
+- **Direct** : vumètres entrée et sortie (20 relevés/s) et voyant **BitPerfect** (sortie identique au bit près à la
+  carte ADC), écoute du flux sur le téléphone, marche et arrêt de l'émetteur. **Santé des flux**
+  (incidents de la dernière minute, flux par flux) et connexion du Pi (signal Wi-Fi, temps de réponse de la box).
   **Enregistreur** (plugin « Enregistreur » en marche sur le Pi) : sa carte en haut de l'écran,
   statut En cours / En attente / En pause / Arrêt, durée, taille et fichier pendant l'enregistrement, seuil et place
   libre sinon, boutons Enregistrer / Arrêter et Nouveau fichier, interrupteur Automatique, lien vers ses fichiers.
-- **Égaliseur** : **gain d'entrée** de −24 à +12 dB, courbe de réponse (mêmes biquads que l'émetteur),
+- **Égaliseur** : **gain d'entrée** de −24 à +12 dB. **Égaliseur paramétrique** (plugin « Égaliseur paramétrique » activé
+  sur le Pi) : courbe de réponse (mêmes biquads que l'émetteur),
   bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande, gain général,
-  bypass. **Égaliseur 10 bandes** (plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
+  bypass. **Filtre résonant** (plugin « Filtre résonant » activé) : type, pente, courbe, fréquence, résonance et gain.
+  **Égaliseur 10 bandes** (plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
   et leurs indicateurs de niveau ; toucher une bande la choisit et le curseur en dessous règle son gain (toucher deux fois :
   0 dB), avec bypass et « À plat ». Seul le réglage touché est envoyé, et l'écran suit en une seconde les changements faits
   ailleurs (page web, autre téléphone, contrôleur MIDI).
-- **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs).
+- **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs),
+  **Snapcast** (marche / arrêt, mode, codec, retard ; volume, coupure et retard propre de chaque lecteur).
 - **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
   d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.
 
