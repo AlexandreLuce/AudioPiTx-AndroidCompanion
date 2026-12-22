@@ -93,8 +93,8 @@ private const val DB_TOP = 15.0
 private const val DB_BOT = -25.0
 private const val KILL_DB = -40.0
 
-private fun Map<String, Double>.v(k: String) = this[k] ?: 0.0
-private fun Map<String, Double>.flag(k: String) = (this[k] ?: 0.0) != 0.0
+internal fun Map<String, Double>.v(k: String) = this[k] ?: 0.0
+internal fun Map<String, Double>.flag(k: String) = (this[k] ?: 0.0) != 0.0
 
 /** Réponse d'une bande en dB à la fréquence f (biquads RBJ, comme design() dans audiopitx_emitter.c). */
 private fun bandDb(eq: Map<String, Double>, i: Int, f: Double, fs: Double): Double {
@@ -136,7 +136,7 @@ private fun fOf(x: Float) = F_LO * (F_HI / F_LO).pow(x.toDouble().coerceIn(0.0, 
 private fun yOf(db: Double) = ((DB_TOP - db.coerceIn(DB_BOT, DB_TOP)) / (DB_TOP - DB_BOT)).toFloat()
 private fun dbOf(y: Float) = DB_TOP - y * (DB_TOP - DB_BOT)
 
-private fun snapHz(f: Double) = when { f < 100 -> (f * 2).roundToInt() / 2.0; f < 1000 -> f.roundToInt().toDouble(); else -> (f / 10).roundToInt() * 10.0 }
+internal fun snapHz(f: Double) = when { f < 100 -> (f * 2).roundToInt() / 2.0; f < 1000 -> f.roundToInt().toDouble(); else -> (f / 10).roundToInt() * 10.0 }
 private fun snapHalf(v: Double) = (v * 2).roundToInt() / 2.0
 fun hz(f: Double) = if (f >= 1000) "${nf(f / 1000, if (f >= 10000) 1 else 2)} kHz" else "${nf(f, if (f < 100) 1 else 0)} Hz"
 private fun db(v: Double) = (if (v > 0) "+" else "") + nf(v, 1) + " dB"
@@ -166,8 +166,8 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
             onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
     }
 
-    if (!peqOn && !eq.flag("geq_on") && !eq.flag("flt_on")) Section("Aucun traitement", Icons.Default.Tune, Pal.muted,
-        subtitle = "L'égaliseur paramétrique, l'égaliseur 10 bandes et le filtre résonant sont des plugins : "
+    if (!peqOn && !eq.flag("geq_on") && !eq.flag("flt_on") && !eq.flag("fx_on")) Section("Aucun traitement", Icons.Default.Tune, Pal.muted,
+        subtitle = "Les égaliseurs, le filtre résonant, l'écho et la réverbération sont des plugins : "
             + "ajoutez-les depuis l'onglet Plugins de la page web") {}
 
     if (peqOn) {
@@ -288,6 +288,8 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     }
 
     if (eq.flag("flt_on")) FilterSection(vm, eq, fs)
+    // écho et réverbération (page 2.25 / moteur 2.3) : traîne en cours d'après le relevé du moteur
+    if (eq.flag("fx_on")) EchoSection(vm, eq, lv?.fx?.any { it } == true)
 }
 
 // ---------------------------------------------------------------- filtre résonant (plugin activé sur le Pi)
@@ -422,7 +424,7 @@ private fun GeqFader(modifier: Modifier, label: String, gain: Double, level: Flo
 }
 
 @Composable
-private fun Param(label: String, value: String, v: Float, range: ClosedFloatingPointRange<Float>, color: Color,
+internal fun Param(label: String, value: String, v: Float, range: ClosedFloatingPointRange<Float>, color: Color,
                   onReset: () -> Unit, onChange: (Float) -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {

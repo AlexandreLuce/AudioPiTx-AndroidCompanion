@@ -20,6 +20,9 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   sur le Pi) : courbe de réponse (mêmes biquads que l'émetteur),
   bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande, gain général,
   bypass. **Filtre résonant** (plugin « Filtre résonant » activé) : type, pente, courbe, fréquence, résonance et gain.
+  **Écho et réverbération** (plugin « Écho et réverbération » activé) : courbe des répétitions et de la queue de
+  réverbération, écho stéréo ou ping-pong, tempo au doigt (Tap), niveaux, temps, répétitions, tonalité, taille, durée,
+  amortissement et pré-délai, 5 préréglages et « Rec » pour enregistrer le réglage du moment.
   **Égaliseur 10 bandes** (plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
   et leurs indicateurs de niveau ; toucher une bande la choisit et le curseur en dessous règle son gain (toucher deux fois :
   0 dB), avec bypass et « À plat ». Seul le réglage touché est envoyé, et l'écran suit en une seconde les changements faits

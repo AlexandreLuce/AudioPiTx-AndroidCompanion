@@ -51,7 +51,7 @@ fun SystemTab(vm: ServerViewModel, st: JSONObject) {
     val ctx = LocalContext.current
     HostSection(st)
     PluginsSection(vm, busy)
-    LogSection(st)
+    LogSection(vm, st)
 
     var confirm by remember { mutableStateOf<String?>(null) }
     Section("Alimentation", Icons.Default.PowerSettingsNew, Pal.bad, subtitle = "Raspberry Pi complet (tous les services)") {
@@ -193,15 +193,20 @@ private fun PluginsSection(vm: ServerViewModel, busy: Set<String>) {
 }
 
 @Composable
-private fun LogSection(st: JSONObject) {
+private fun LogSection(vm: ServerViewModel, st: JSONObject) {
     var open by remember { mutableStateOf(false) }
+    // Le journal n'est demandé au Pi que pendant qu'il est affiché
+    if (open) WhileVisible(vm, "log") {
+        vm.wantLog = true
+        try { vm.refresh(); kotlinx.coroutines.awaitCancellation() } finally { vm.wantLog = false }
+    }
     val log = st.str("log").trim()
     Section("Journal de l'émetteur", Icons.AutoMirrored.Filled.Article, Pal.muted,
         subtitle = "30 dernières lignes de audiopitx-emitter",
         trailing = { TextButton(onClick = { open = !open }) { Text(if (open) "Masquer" else "Afficher") } }) {
         if (open) Text(
             log.lines().joinToString("\n") { it.replace(Regex("^\\S+T(\\d\\d:\\d\\d:\\d\\d)\\S*\\s+\\S+\\s+"), "$1 ") }
-                .ifBlank { "(vide)" },
+                .ifBlank { if (st.has("log")) "(vide)" else "Chargement…" },
             style = Code, color = Pal.muted,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Pal.ink)
                 .horizontalScroll(rememberScrollState()).padding(10.dp),

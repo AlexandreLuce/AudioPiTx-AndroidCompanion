@@ -33,6 +33,7 @@ data class Levels(
     val bands: List<Float>? = null,             // niveau de sortie de chaque bande du 10 bandes, dBFS (émetteur 1.11)
     val pbands: List<Float>? = null,            // idem, bandes du paramétrique
     val bitperfect: Boolean? = null,            // sortie identique au bit près à la carte (moteur 2.1 ou plus)
+    val fx: List<Boolean>? = null,              // écho, réverbération en calcul (traîne comprise ; moteur 2.3 ou plus)
 ) {
     companion object {
         private fun meters(a: JSONArray?) = List(2) { i ->
@@ -48,6 +49,7 @@ data class Levels(
             o.optString("eq_src"), o.optJSONObject("eq")?.optDouble("in_gain", 0.0) ?: 0.0,
             list(o.optJSONArray("bands")), list(o.optJSONArray("pbands")),
             if (o.has("bitperfect")) o.optInt("bitperfect") != 0 else null,
+            o.optJSONArray("fx")?.let { a -> List(a.length()) { a.optInt(it) != 0 } },
         ) else null
     }
 }
@@ -76,6 +78,10 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
     private val _recorder = MutableStateFlow<JSONObject?>(null)
     val recorder: StateFlow<JSONObject?> = _recorder
 
+    /** Plugin Écho et réverbération (même relevé, page 2.25 ou plus) : null s'il n'est pas en marche. */
+    private val _echo = MutableStateFlow<JSONObject?>(null)
+    val echo: StateFlow<JSONObject?> = _echo
+
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
     val busy: StateFlow<Set<String>> = _busy
 
@@ -102,9 +108,13 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         }
     }
 
+    /** Journal de l'émetteur demandé avec le statut seulement quand il est affiché : sinon ?log=0 (page 2.25.0)
+     *  évite au Pi un journalctl à chaque relevé. Les pages plus anciennes ignorent la chaîne de requête. */
+    @Volatile var wantLog = false
+
     suspend fun refresh() {
         _status.value = try {
-            Probe(api.get("/api/status"), loading = false)
+            Probe(api.get(if (wantLog) "/api/status" else "/api/status?log=0"), loading = false)
         } catch (e: Exception) {
             Probe(_status.value.status, e.readable(), loading = false)
         }
@@ -155,10 +165,12 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
 
     private suspend fun loadRecorder() {
         try {
-            _recorder.value = api.get("/api/console").optJSONObject("recorder")
+            val c = api.get("/api/console")
+            _recorder.value = c.optJSONObject("recorder")
+            _echo.value = c.optJSONObject("echo")
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            if (e is ApiException && e.code == 404) _recorder.value = null    // page web antérieure à 2.15
+            if (e is ApiException && e.code == 404) { _recorder.value = null; _echo.value = null }  // page antérieure à 2.15
         }                                                                       // coupure : on garde le dernier état
     }
 
@@ -167,6 +179,14 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         while (true) {
             loadRecorder()
             delay(if (_recorder.value == null) 3000 else 1000)
+        }
+    }
+
+    /** Carte écho et réverbération (onglet Égaliseur) : préréglages relus toutes les 2 s tant qu'elle est affichée. */
+    suspend fun echoLoop() {
+        while (true) {
+            loadRecorder()
+            delay(2000)
         }
     }
 
@@ -300,6 +320,22 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         }
         delay(600)                                      // le plugin traite la demande en moins d'une demi-seconde
         loadRecorder()
+    }
+
+    /** Commande du plugin Écho et réverbération : preset1…5, save1…5. Un préréglage rappelé change les réglages. */
+    fun echoCmd(command: String, what: String) = act("fx", refreshAfter = 0) {
+        try {
+            api.post("/api/plugins", "action" to "command", "id" to "echo", "command" to command)
+            messages.tryEmit(what)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            messages.tryEmit("$what : ${e.readable()}")
+        }
+        delay(600)                                      // le plugin traite la demande en moins d'une demi-seconde
+        loadRecorder()
+        if (eqIdle()) try { _eq.value = api.get("/api/eq").toDoubles() } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
     }
 
     fun power(action: String) = act("power", if (action == "reboot") "Redémarrage du Pi demandé" else "Extinction du Pi demandée", 0) {

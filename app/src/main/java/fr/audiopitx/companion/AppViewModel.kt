@@ -78,7 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun refresh(s: Server) {
         val p = try {
-            Probe(PiApi(s).get("/api/status"), loading = false)
+            Probe(PiApi(s).get("/api/status?log=0"), loading = false)      // sans le journal : plus léger pour le Pi
         } catch (e: Exception) {
             Probe(_probes.value[s.id]?.status, e.readable(), loading = false)
         }
