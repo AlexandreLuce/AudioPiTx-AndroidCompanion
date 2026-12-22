@@ -54,6 +54,9 @@ data class Levels(
     }
 }
 
+/** Plugins de traitement qui gardent des préréglages (GET /api/console). */
+private val PRESET_PLUGINS = listOf("echo", "peq", "eq10", "filter")
+
 class ServerViewModel(val server: Server, private val app: Context) : ViewModel() {
     val api = PiApi(server)
 
@@ -78,9 +81,10 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
     private val _recorder = MutableStateFlow<JSONObject?>(null)
     val recorder: StateFlow<JSONObject?> = _recorder
 
-    /** Plugin Écho et réverbération (même relevé, page 2.25 ou plus) : null s'il n'est pas en marche. */
-    private val _echo = MutableStateFlow<JSONObject?>(null)
-    val echo: StateFlow<JSONObject?> = _echo
+    /** Plugins de traitement en marche (même relevé) : echo (page 2.25 ou plus), peq, eq10, filter (page 2.27 ou plus),
+     *  avec leur état publié (préréglages). Absent : plugin arrêté. */
+    private val _console = MutableStateFlow<Map<String, JSONObject>>(emptyMap())
+    val console: StateFlow<Map<String, JSONObject>> = _console
 
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
     val busy: StateFlow<Set<String>> = _busy
@@ -167,10 +171,10 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         try {
             val c = api.get("/api/console")
             _recorder.value = c.optJSONObject("recorder")
-            _echo.value = c.optJSONObject("echo")
+            _console.value = PRESET_PLUGINS.mapNotNull { k -> c.optJSONObject(k)?.let { k to it } }.toMap()
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            if (e is ApiException && e.code == 404) { _recorder.value = null; _echo.value = null }  // page antérieure à 2.15
+            if (e is ApiException && e.code == 404) { _recorder.value = null; _console.value = emptyMap() }  // page antérieure à 2.15
         }                                                                       // coupure : on garde le dernier état
     }
 
@@ -182,8 +186,8 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         }
     }
 
-    /** Carte écho et réverbération (onglet Égaliseur) : préréglages relus toutes les 2 s tant qu'elle est affichée. */
-    suspend fun echoLoop() {
+    /** Cartes des traitements (onglet Égaliseur) : préréglages relus toutes les 2 s tant qu'elles sont affichées. */
+    suspend fun presetLoop() {
         while (true) {
             loadRecorder()
             delay(2000)
@@ -322,10 +326,11 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         loadRecorder()
     }
 
-    /** Commande du plugin Écho et réverbération : preset1…5, save1…5. Un préréglage rappelé change les réglages. */
-    fun echoCmd(command: String, what: String) = act("fx", refreshAfter = 0) {
+    /** Commande d'un plugin de traitement : presetN, saveN. Un préréglage rappelé change les réglages. */
+    fun presetBusy(pid: String) = "pre_$pid"
+    fun presetCmd(pid: String, command: String, what: String) = act(presetBusy(pid), refreshAfter = 0) {
         try {
-            api.post("/api/plugins", "action" to "command", "id" to "echo", "command" to command)
+            api.post("/api/plugins", "action" to "command", "id" to pid, "command" to command)
             messages.tryEmit(what)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e

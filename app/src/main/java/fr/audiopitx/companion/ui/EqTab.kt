@@ -158,6 +158,9 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     val bands = eqState?.let { e -> (("eq_on" !in e || e.flag("eq_on")) && !cards.isFolded("peq")) ||
         (e.flag("geq_on") && !cards.isFolded("geq")) } ?: true
     WhileVisible(vm, "niveaux", bands) { vm.levelsLoop(bands) }
+    // préréglages des plugins de traitement (état publié) : relus tant qu'une de leurs cartes est là
+    val pre = eqState?.let { e -> ("eq_on" !in e || e.flag("eq_on")) || e.flag("geq_on") || e.flag("flt_on") || e.flag("fx_on") } ?: false
+    WhileVisible(vm, "préréglages", pre) { if (pre) vm.presetLoop() }
     val eq = eqState ?: run {
         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
@@ -186,6 +189,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
                     else if ("in_gain" in eq) "Contourné : ni égaliseur ni gain général (le gain d'entrée reste appliqué)"
                     else "Contourné : le son passe sans modification",
                 trailing = { Switch(on, { vm.setEq(mapOf("bypass" to if (it) 0.0 else 1.0)) }) }) {
+                PresetRow(vm, "peq", 3, Pal.acc, compact = true)
                 EqCurve(eq, fs, sel, on, onSelect = { sel = it }, onDrag = { i, f, g ->
                     val n = i + 1
                     val b = BANDS[i]
@@ -281,6 +285,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
                 subtitle = if (gOn) "Après le paramétrique · touchez une bande pour la régler, deux fois : 0 dB"
                     else "Contourné : le paramétrique reste appliqué",
                 trailing = { Switch(gOn, { vm.setEq(mapOf("geq_bypass" to if (it) 0.0 else 1.0)) }) }) {
+                PresetRow(vm, "eq10", 3, Pal.plugins, compact = true)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     GEQ.forEachIndexed { i, f ->
                         val key = "geq_${i + 1}"
@@ -352,6 +357,7 @@ private fun FilterSection(vm: ServerViewModel, eq: Map<String, Double>, fs: Doub
         subtitle = if (on) "${FLT_TYPES[type]} ${hz(eq.v("flt_freq"))} · ${if (slope) 24 else 12} dB par octave · après les égaliseurs"
             else "Contourné : le son passe sans filtre",
         trailing = { Switch(on, { vm.setEq(mapOf("flt_bypass" to if (it) 0.0 else 1.0)) }) }) {
+        PresetRow(vm, "filter", 3, FLT, compact = true)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             FLT_TYPES.forEachIndexed { i, t ->
                 SegmentedButton(type == i, { vm.setEq(mapOf("flt_type" to i.toDouble())) }, SegmentedButtonDefaults.itemShape(i, 3),

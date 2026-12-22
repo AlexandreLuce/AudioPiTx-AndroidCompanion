@@ -3,21 +3,17 @@ package fr.audiopitx.companion.ui
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,11 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +45,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.audiopitx.companion.ServerViewModel
 import kotlinx.coroutines.delay
-import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log10
@@ -71,7 +63,6 @@ private val FX = Color(0xFFA78BFA)
 private val ECHO = Color(0xFF38BDF8)
 private val REV = Color(0xFFA78BFA)
 private val PING_R = Color(0xFFF472B6)
-private val REC = Color(0xFFEF4444)
 private const val XDB = -60.0
 
 /** Réglages par défaut (EQDEF de la page web, EQ_DEFAULT du moteur) : bouton « Par défaut ». */
@@ -96,21 +87,9 @@ private fun fxRepeats(eq: Map<String, Double>): Int {
     return if (fb <= 0) 1 else min(200, 1 + floor((lead - XDB) / (-20 * log10(fb))).toInt())
 }
 
-/** Préréglages publiés par le plugin dans son statut (à plat : p1…p5, p1d…p5d ; preset : numéro en cours ou 0). */
-private data class Preset(val name: String, val desc: String)
-
-private fun presets(p: JSONObject?): Pair<Int, List<Preset?>>? {
-    val d = p?.optJSONObject("status")?.optJSONObject("data") ?: return null
-    if (!d.has("preset")) return null
-    return d.optInt("preset") to (1..5).map { i -> d.optString("p$i").takeIf { it.isNotBlank() }?.let { Preset(it, d.optString("p${i}d")) } }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EchoSection(vm: ServerViewModel, eq: Map<String, Double>, trail: Boolean) {
-    WhileVisible(vm, "echo") { vm.echoLoop() }
-    val plugin by vm.echo.collectAsState()
-    val busy by vm.busy.collectAsState()
     val on = !eq.flag("fx_bypass")
     val lv = eq.v("echo_level"); val rv = eq.v("rev_level")
     val sub = buildList {
@@ -175,7 +154,7 @@ internal fun EchoSection(vm: ServerViewModel, eq: Map<String, Double>, trail: Bo
             onReset = { vm.setEq(mapOf("rev_pre" to FX_DEF["rev_pre"]!!)) }) { vm.setEq(mapOf("rev_pre" to it.roundToInt().toDouble())) }
 
         // ---- préréglages (gardés par le plugin) et réglages par défaut
-        PresetRow(vm, presets(plugin), plugin != null, "fx" in busy)
+        PresetRow(vm, "echo", 5, FX, compact = false)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Touchez une valeur pour la remettre par défaut", style = MaterialTheme.typography.bodySmall,
                 color = Pal.muted, modifier = Modifier.weight(1f))
@@ -288,63 +267,4 @@ private fun FxInfo(eq: Map<String, Double>) {
     val hot = eq.v("echo_fb") >= 85 && eq.v("echo_level") > 0
     Text(parts.joinToString(" · ") + if (hot) " · répétitions très longues : la sortie peut saturer" else "",
         style = MaterialTheme.typography.bodySmall, color = if (hot) Pal.warn else Pal.muted)
-}
-
-/** Préréglages 1 à 5 (rappel) ; Rec puis un numéro : enregistrer les réglages actuels (annulé après 8 s). */
-@Composable
-private fun PresetRow(vm: ServerViewModel, pr: Pair<Int, List<Preset?>>?, running: Boolean, busy: Boolean) {
-    var armAt by rememberSaveable { mutableStateOf(0L) }
-    val armed = armAt > 0
-    LaunchedEffect(armAt) { if (armAt > 0) { delay(8000); armAt = 0 } }
-    val cur = pr?.first ?: 0
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Pal.card2)
-        .border(1.dp, if (armed) REC else Pal.line, RoundedCornerShape(12.dp)).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("PRÉRÉGLAGES", style = Mono.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = Pal.muted)
-            Spacer(Modifier.width(8.dp))
-            val name = pr?.second?.getOrNull(cur - 1)
-            Text(when {
-                armed -> "choisir le numéro où enregistrer…"
-                !running -> "plugin arrêté"
-                name != null -> "$cur. ${name.name}"
-                else -> "réglage modifié"
-            }, style = MaterialTheme.typography.bodySmall, color = if (armed) REC else Pal.muted, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (i in 1..5) {
-                val sel = cur == i && !armed
-                val p = pr?.second?.getOrNull(i - 1)
-                OutlinedButton(
-                    onClick = {
-                        if (armed) { armAt = 0; vm.echoCmd("save$i", "Préréglage $i enregistré") }
-                        else vm.echoCmd("preset$i", "Préréglage $i" + (p?.let { " : ${it.name}" } ?: ""))
-                    },
-                    enabled = running && !busy,
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (armed) REC else if (sel) FX else Pal.line),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (sel) FX else Color.Transparent,
-                        contentColor = if (sel) Pal.ink else Pal.text),
-                ) { Text("$i", fontWeight = FontWeight.Bold) }
-            }
-            OutlinedButton(
-                onClick = { armAt = if (armed) 0 else SystemClock.elapsedRealtime() },
-                enabled = running && !busy,
-                modifier = Modifier.heightIn(min = 40.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (armed) REC else Pal.line),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (armed) REC.copy(alpha = 0.18f) else Color.Transparent,
-                    contentColor = if (armed) Color(0xFFFECACA) else Pal.text),
-            ) {
-                Icon(Icons.Default.FiberManualRecord, null, tint = REC, modifier = Modifier.padding(end = 4.dp).size(12.dp))
-                Text("Rec", fontWeight = FontWeight.Bold)
-            }
-        }
-        // description du préréglage en cours (ce que la page montre au survol)
-        pr?.second?.getOrNull(cur - 1)?.takeIf { !armed && it.desc.isNotBlank() }?.let {
-            Text(it.desc, style = MaterialTheme.typography.bodySmall, color = Pal.faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }

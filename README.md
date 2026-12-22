@@ -19,13 +19,13 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
 - **Égaliseur** : **gain d'entrée** de −24 à +12 dB. **Égaliseur paramétrique** (plugin « Égaliseur paramétrique » activé
   sur le Pi) : courbe de réponse (mêmes biquads que l'émetteur),
   bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande, gain général,
-  bypass. **Filtre résonant** (plugin « Filtre résonant » activé) : type, pente, courbe, fréquence, résonance et gain.
+  bypass, 3 préréglages et « Rec ». **Filtre résonant** (plugin « Filtre résonant » activé) : type, pente, courbe, fréquence, résonance et gain, 3 préréglages et « Rec ».
   **Écho et réverbération** (plugin « Écho et réverbération » activé) : courbe des répétitions et de la queue de
   réverbération, écho stéréo ou ping-pong, tempo au doigt (Tap), niveaux, temps, répétitions, tonalité, taille, durée,
   amortissement et pré-délai, 5 préréglages et « Rec » pour enregistrer le réglage du moment.
   **Égaliseur 10 bandes** (plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
   et leurs indicateurs de niveau ; toucher une bande la choisit et le curseur en dessous règle son gain (toucher deux fois :
-  0 dB), avec bypass et « À plat ». Seul le réglage touché est envoyé, et l'écran suit en une seconde les changements faits
+  0 dB), avec bypass, « À plat », 3 préréglages et « Rec ». Seul le réglage touché est envoyé, et l'écran suit en une seconde les changements faits
   ailleurs (page web, autre téléphone, contrôleur MIDI).
 - **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs),
   **Snapcast** (marche / arrêt, mode, codec, retard ; volume, coupure et retard propre de chaque lecteur).
@@ -34,7 +34,8 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
 - **Disposition des cartes** (Direct et Égaliseur) : un appui long sur le titre d'une carte puis un glisser la déplace
   (le temps du tri, les cartes se réduisent à leur titre). Toucher le titre d'une carte de traitement (paramétrique,
   10 bandes, filtre, écho) la replie ou la déplie ; les indicateurs de bande d'une carte repliée ne sont plus demandés
-  au Pi. Ordre et cartes repliées sont gardés sur le téléphone, pour tous les Pi ; avec TalkBack, les actions
+  au Pi. Préréglages (page 2.27 et plugins 1.1.0 ou plus sur le Pi) : une ligne en haut de la carte, numéros, « Rec »
+  et nom du préréglage en cours ; un appui rappelle, « Rec » puis un numéro enregistre (8 s pour choisir). Ordre et cartes repliées sont gardés sur le téléphone, pour tous les Pi ; avec TalkBack, les actions
   « Monter la carte » et « Descendre la carte » remplacent le glisser.
 
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
