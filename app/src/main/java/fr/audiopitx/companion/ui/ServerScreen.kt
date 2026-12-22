@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,13 +154,17 @@ private fun Offline(pad: PaddingValues, error: String?, onRetry: () -> Unit) = C
 
 @Composable
 private fun TabPage(pad: PaddingValues, error: String?, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (error != null) Pill("Connexion perdue : $error · nouvel essai toutes les 2 s", Pal.bad, Modifier.fillMaxWidth())
-        content()
-        Spacer(Modifier.height(8.dp))
+    val scroll = rememberScrollState()
+    val ts = remember(scroll) { TabScroll(scroll) }         // pour les cartes rangeables (défilement près des bords)
+    CompositionLocalProvider(LocalTabScroll provides ts) {
+        Column(
+            Modifier.fillMaxSize().padding(pad).onGloballyPositioned { ts.viewport = it }.verticalScroll(scroll).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (error != null) Pill("Connexion perdue : $error · nouvel essai toutes les 2 s", Pal.bad, Modifier.fillMaxWidth())
+            content()
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }
 

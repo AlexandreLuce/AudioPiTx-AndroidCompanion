@@ -1,5 +1,10 @@
 package fr.audiopitx.companion.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -22,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,15 +46,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -77,14 +88,18 @@ fun Section(
     trailing: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // dans une colonne de cartes rangeables (ReorderCards) : en-tête à geste, chevron si elle se replie
+    val ctl = LocalCardCtl.current
+    CompositionLocalProvider(LocalCardCtl provides null) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = Pal.card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (ctl?.dragging == true) Pal.acc.copy(alpha = 0.5f) else borderColor),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(16.dp)) {
+            Row((ctl?.header ?: Modifier), verticalAlignment = Alignment.CenterVertically) {
+                if (ctl != null) Grip(ctl.dragging)
                 Box(
                     Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center,
@@ -97,9 +112,42 @@ fun Section(
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 trailing()
+                if (ctl?.foldable == true) {
+                    val turn by animateFloatAsState(if (ctl.folded) -90f else 0f, label = "pli")
+                    Icon(Icons.Default.ExpandMore, null, tint = Pal.faint, modifier = Modifier.padding(start = 6.dp).size(22.dp).rotate(turn))
+                }
             }
-            content()
+            val body = @Composable {
+                Column(Modifier.fillMaxWidth().gapIfContent(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+            }
+            when {
+                ctl == null -> body()
+                ctl.sorting -> {}                                   // rangement : titres seuls
+                else -> AnimatedVisibility(!(ctl.foldable && ctl.folded),
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()) { body() }
+            }
         }
+    }
+    }
+}
+
+/** Écart au-dessus du contenu d'une carte, s'il y en a un. */
+private fun Modifier.gapIfContent(gap: Dp) = layout { m, c ->
+    val p = m.measure(c)
+    val g = if (p.height > 0) gap.roundToPx() else 0
+    layout(p.width, p.height + g) { p.place(0, g) }
+}
+
+/** Poignée discrète dans la marge gauche de la carte : elle se déplace (appui long sur son titre). */
+@Composable
+private fun Grip(active: Boolean) {
+    val c = if (active) Pal.acc else Pal.faint.copy(alpha = 0.55f)
+    Canvas(Modifier.layout { m, cons ->
+        val p = m.measure(cons)
+        layout(0, p.height) { p.place(-13.dp.roundToPx(), 0) }
+    }.size(8.dp, 14.dp)) {
+        for (x in listOf(2f, 6f)) for (y in listOf(2f, 7f, 12f)) drawCircle(c, 1.3.dp.toPx(), Offset(x.dp.toPx(), y.dp.toPx()))
     }
 }
 

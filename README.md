@@ -13,7 +13,7 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
 - **Direct** : vumètres entrée et sortie (20 relevés/s) et voyant **BitPerfect** (sortie identique au bit près à la
   carte ADC), écoute du flux sur le téléphone, marche et arrêt de l'émetteur. **Santé des flux**
   (incidents de la dernière minute, flux par flux) et connexion du Pi (signal Wi-Fi, temps de réponse de la box).
-  **Enregistreur** (plugin « Enregistreur » en marche sur le Pi) : sa carte en haut de l'écran,
+  **Enregistreur** (plugin « Enregistreur » en marche sur le Pi) : sa carte, en haut de l'écran par défaut,
   statut En cours / En attente / En pause / Arrêt, durée, taille et fichier pendant l'enregistrement, seuil et place
   libre sinon, boutons Enregistrer / Arrêter et Nouveau fichier, interrupteur Automatique, lien vers ses fichiers.
 - **Égaliseur** : **gain d'entrée** de −24 à +12 dB. **Égaliseur paramétrique** (plugin « Égaliseur paramétrique » activé
@@ -31,6 +31,11 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   **Snapcast** (marche / arrêt, mode, codec, retard ; volume, coupure et retard propre de chaque lecteur).
 - **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
   d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.
+- **Disposition des cartes** (Direct et Égaliseur) : un appui long sur le titre d'une carte puis un glisser la déplace
+  (le temps du tri, les cartes se réduisent à leur titre). Toucher le titre d'une carte de traitement (paramétrique,
+  10 bandes, filtre, écho) la replie ou la déplie ; les indicateurs de bande d'une carte repliée ne sont plus demandés
+  au Pi. Ordre et cartes repliées sont gardés sur le téléphone, pour tous les Pi ; avec TalkBack, les actions
+  « Monter la carte » et « Descendre la carte » remplacent le glisser.
 
 Wi-Fi, sauvegarde et installation de plugins restent dans la page web (bouton « ouvrir dans le navigateur »).
 

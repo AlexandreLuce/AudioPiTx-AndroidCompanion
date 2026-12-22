@@ -1,5 +1,11 @@
 package fr.audiopitx.companion.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -146,8 +152,12 @@ private fun db(v: Double) = (if (v > 0) "+" else "") + nf(v, 1) + " dB"
 fun EqTab(vm: ServerViewModel, st: JSONObject) {
     val eqState by vm.eq.collectAsState()
     val lv by vm.levels.collectAsState()
+    val cards = rememberCardLayout()
     WhileVisible(vm) { vm.loadEq(); vm.eqSyncLoop() }
-    WhileVisible(vm, "niveaux") { vm.levelsLoop(bands = true) }       // indicateurs des bandes
+    // indicateurs des bandes : demandés au Pi seulement si un égaliseur est déplié (avant l'état : supposé présent)
+    val bands = eqState?.let { e -> (("eq_on" !in e || e.flag("eq_on")) && !cards.isFolded("peq")) ||
+        (e.flag("geq_on") && !cards.isFolded("geq")) } ?: true
+    WhileVisible(vm, "niveaux", bands) { vm.levelsLoop(bands) }
     val eq = eqState ?: run {
         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
@@ -159,137 +169,145 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     // Égaliseur paramétrique : plugin « Égaliseur paramétrique » activé sur le Pi (page 2.24 ou plus ; avant : toujours là)
     val peqOn = "eq_on" !in eq || eq.flag("eq_on")
 
-    // Gain d'entrée (émetteur 1.10 / page 2.12 ou plus) : avant l'égaliseur et les vumètres d'entrée, même en bypass
-    if ("in_gain" in eq) Section("Gain d'entrée", Icons.Default.SettingsInputComponent, Pal.dlna,
-        subtitle = "Avant l'égaliseur, appliqué aussi en bypass") {
-        Param("Gain", db(eq.v("in_gain")), eq.v("in_gain").toFloat(), -24f..12f, Pal.dlna,
-            onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
-    }
+    // cartes rangeables (appui long sur un titre, puis glisser) ; celles des traitements se replient (toucher le titre)
+    ReorderCards("eq", listOf("gain", "peq", "geq", "flt", "fx"), buildList {
+        // Gain d'entrée (émetteur 1.10 / page 2.12 ou plus) : avant l'égaliseur et les vumètres d'entrée, même en bypass
+        if ("in_gain" in eq) add(CardItem("gain") {
+            Section("Gain d'entrée", Icons.Default.SettingsInputComponent, Pal.dlna,
+                subtitle = "Avant l'égaliseur, appliqué aussi en bypass") {
+                Param("Gain", db(eq.v("in_gain")), eq.v("in_gain").toFloat(), -24f..12f, Pal.dlna,
+                    onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
+            }
+        })
+        if (peqOn) add(CardItem("peq", foldable = true) {
+            val ctl = LocalCardCtl.current
+            Section("Égaliseur paramétrique", Icons.Default.Tune, Pal.acc,
+                subtitle = if (on) "4 bandes + gain général · glissez les points sur la courbe"
+                    else if ("in_gain" in eq) "Contourné : ni égaliseur ni gain général (le gain d'entrée reste appliqué)"
+                    else "Contourné : le son passe sans modification",
+                trailing = { Switch(on, { vm.setEq(mapOf("bypass" to if (it) 0.0 else 1.0)) }) }) {
+                EqCurve(eq, fs, sel, on, onSelect = { sel = it }, onDrag = { i, f, g ->
+                    val n = i + 1
+                    val b = BANDS[i]
+                    vm.setEq(buildMap {
+                        put("b${n}_freq", snapHz(f.coerceIn(b.fmin, b.fmax)))
+                        if (!eq.flag("b${n}_kill") && !eq.flag("b${n}_byp")) put("b${n}_gain", snapHalf(g.coerceIn(-12.0, 12.0)))
+                    })
+                })
+                // Coupure rapide de bande (« kill ») : gros boutons, comme sur une table de mixage DJ
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BANDS.forEachIndexed { i, b ->
+                        val k = eq.flag("b${i + 1}_kill")
+                        val color = Pal.bands[i]
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(if (k) Pal.bad.copy(alpha = 0.85f) else Pal.card2)
+                                .border(1.dp, if (k) Pal.bad else color.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .clickable { vm.setEq(mapOf("b${i + 1}_kill" to if (k) 0.0 else 1.0)) }
+                                .padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text("KILL", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (k) Color.White else color)
+                            Text(b.short, fontSize = 11.sp, color = if (k) Color.White else Pal.muted)
+                            lv?.pbands?.getOrNull(i)?.let { HMeter(it, Modifier.padding(top = 6.dp).width(48.dp).height(5.dp)) }
+                        }
+                    }
+                }
+                Param("Gain général", db(eq.v("gain")), eq.v("gain").toFloat(), -24f..12f, Pal.acc,
+                    onReset = { vm.setEq(mapOf("gain" to 0.0)) }) { vm.setEq(mapOf("gain" to snapHalf(it.toDouble()))) }
+            }
+            // bande choisie : fait partie de la carte du paramétrique (repliée et déplacée avec elle)
+            if (ctl?.sorting != true) AnimatedVisibility(ctl?.folded != true,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()) {
+                CompositionLocalProvider(LocalCardCtl provides null) {
+                    val n = sel + 1
+                    val b = BANDS[sel]
+                    val color = Pal.bands[sel]
+                    val shelf = b.canShelf && eq.flag("b${n}_shelf")
+                    val qMax = if (shelf) 2.0 else 5.0
+                    Section("Bande $n · ${b.name}", Icons.Default.Tune, color,
+                        subtitle = "${hz(b.fmin)} à ${hz(b.fmax)}" + when {
+                            eq.flag("b${n}_byp") -> " · neutre"; eq.flag("b${n}_kill") -> " · coupée (-40 dB)"; else -> ""
+                        }) {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            BANDS.forEachIndexed { i, bb ->
+                                SegmentedButton(selected = sel == i, onClick = { sel = i }, shape = SegmentedButtonDefaults.itemShape(i, BANDS.size),
+                                    colors = SegmentedButtonDefaults.colors(activeContainerColor = Pal.bands[i].copy(alpha = 0.22f),
+                                        activeContentColor = Pal.bands[i]),
+                                    icon = {}) { Text(bb.short, maxLines = 1, fontSize = 12.sp) }
+                            }
+                        }
+                        Param("Gain", db(eq.v("b${n}_gain")), eq.v("b${n}_gain").toFloat(), -12f..12f, color,
+                            onReset = { vm.setEq(mapOf("b${n}_gain" to 0.0)) }) { vm.setEq(mapOf("b${n}_gain" to snapHalf(it.toDouble()))) }
+                        val lr = ln(b.fmax / b.fmin)
+                        Param("Fréquence", hz(eq.v("b${n}_freq")), (ln(eq.v("b${n}_freq") / b.fmin) / lr).toFloat(), 0f..1f, color,
+                            onReset = { vm.setEq(mapOf("b${n}_freq" to b.freq)) }) {
+                            vm.setEq(mapOf("b${n}_freq" to snapHz(b.fmin * (b.fmax / b.fmin).pow(it.toDouble()))))
+                        }
+                        val qr = ln(qMax / 0.3)
+                        Param(if (shelf) "Pente (Q)" else "Largeur (Q)", nf(eq.v("b${n}_q"), 2), (ln(eq.v("b${n}_q") / 0.3) / qr).toFloat(), 0f..1f, color,
+                            onReset = { vm.setEq(mapOf("b${n}_q" to b.q)) }) {
+                            vm.setEq(mapOf("b${n}_q" to ((0.3 * (qMax / 0.3).pow(it.toDouble())) * 100).roundToInt() / 100.0))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (b.canShelf) {
+                                FilterChip(selected = shelf, onClick = { vm.setEq(mapOf("b${n}_shelf" to if (shelf) 0.0 else 1.0)) },
+                                    label = { Text(if (shelf) "Plateau" else "Cloche") },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = color.copy(alpha = 0.22f)))
+                            }
+                            FilterChip(selected = eq.flag("b${n}_byp"), onClick = { vm.setEq(mapOf("b${n}_byp" to if (eq.flag("b${n}_byp")) 0.0 else 1.0)) },
+                                label = { Text("Neutre") })
+                            FilterChip(selected = eq.flag("b${n}_kill"), onClick = { vm.setEq(mapOf("b${n}_kill" to if (eq.flag("b${n}_kill")) 0.0 else 1.0)) },
+                                label = { Text("Kill") },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Pal.bad.copy(alpha = 0.3f)))
+                            Box(Modifier.weight(1f))
+                            TextButton(onClick = {
+                                vm.setEq(buildMap {
+                                    put("b${n}_gain", 0.0); put("b${n}_freq", b.freq); put("b${n}_q", b.q)
+                                    put("b${n}_kill", 0.0); put("b${n}_byp", 0.0)
+                                    if (b.canShelf) put("b${n}_shelf", b.shelf)
+                                })
+                            }) { Text("Réinitialiser") }
+                        }
+                    }
+                }
+            }
+        })
+        // égaliseur 10 bandes (plugin activé sur le Pi)
+        if (eq.flag("geq_on")) add(CardItem("geq", foldable = true) {
+            val gOn = !eq.flag("geq_bypass")
+            Section("Égaliseur 10 bandes", Icons.Default.Equalizer, Pal.plugins,
+                subtitle = if (gOn) "Après le paramétrique · touchez une bande pour la régler, deux fois : 0 dB"
+                    else "Contourné : le paramétrique reste appliqué",
+                trailing = { Switch(gOn, { vm.setEq(mapOf("geq_bypass" to if (it) 0.0 else 1.0)) }) }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GEQ.forEachIndexed { i, f ->
+                        val key = "geq_${i + 1}"
+                        GeqFader(Modifier.weight(1f), if (f < 1000) "${f.roundToInt()}" else "${(f / 1000).roundToInt()}k",
+                            eq.v(key), lv?.bands?.getOrNull(i), GEQ_COL[i], gOn, gsel == i,
+                            onSelect = { gsel = i }, onReset = { vm.setEq(mapOf(key to 0.0)) })
+                    }
+                }
+                // la bande choisie se règle au curseur horizontal : pas de conflit avec le défilement de la page
+                val gk = "geq_${gsel + 1}"
+                Param("Bande ${hz(GEQ[gsel])}", db(eq.v(gk)), eq.v(gk).toFloat(), -12f..12f, GEQ_COL[gsel],
+                    onReset = { vm.setEq(mapOf(gk to 0.0)) }) { vm.setEq(mapOf(gk to snapHalf(it.toDouble()))) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Indicateurs : niveau de sortie de chaque bande", style = MaterialTheme.typography.bodySmall,
+                        color = Pal.muted, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.setEq(GEQ.indices.associate { "geq_${it + 1}" to 0.0 }) }) { Text("À plat") }
+                }
+            }
+        })
+        if (eq.flag("flt_on")) add(CardItem("flt", foldable = true) { FilterSection(vm, eq, fs) })
+        // écho et réverbération (page 2.25 / moteur 2.3) : traîne en cours d'après le relevé du moteur
+        if (eq.flag("fx_on")) add(CardItem("fx", foldable = true) { EchoSection(vm, eq, lv?.fx?.any { it } == true) })
+    })
 
     if (!peqOn && !eq.flag("geq_on") && !eq.flag("flt_on") && !eq.flag("fx_on")) Section("Aucun traitement", Icons.Default.Tune, Pal.muted,
         subtitle = "Les égaliseurs, le filtre résonant, l'écho et la réverbération sont des plugins : "
             + "ajoutez-les depuis l'onglet Plugins de la page web") {}
-
-    if (peqOn) {
-    Section("Égaliseur paramétrique", Icons.Default.Tune, Pal.acc,
-        subtitle = if (on) "4 bandes + gain général · glissez les points sur la courbe"
-            else if ("in_gain" in eq) "Contourné : ni égaliseur ni gain général (le gain d'entrée reste appliqué)"
-            else "Contourné : le son passe sans modification",
-        trailing = { Switch(on, { vm.setEq(mapOf("bypass" to if (it) 0.0 else 1.0)) }) }) {
-        EqCurve(eq, fs, sel, on, onSelect = { sel = it }, onDrag = { i, f, g ->
-            val n = i + 1
-            val b = BANDS[i]
-            vm.setEq(buildMap {
-                put("b${n}_freq", snapHz(f.coerceIn(b.fmin, b.fmax)))
-                if (!eq.flag("b${n}_kill") && !eq.flag("b${n}_byp")) put("b${n}_gain", snapHalf(g.coerceIn(-12.0, 12.0)))
-            })
-        })
-        // Coupure rapide de bande (« kill ») : gros boutons, comme sur une table de mixage DJ
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BANDS.forEachIndexed { i, b ->
-                val k = eq.flag("b${i + 1}_kill")
-                val color = Pal.bands[i]
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (k) Pal.bad.copy(alpha = 0.85f) else Pal.card2)
-                        .border(1.dp, if (k) Pal.bad else color.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .clickable { vm.setEq(mapOf("b${i + 1}_kill" to if (k) 0.0 else 1.0)) }
-                        .padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("KILL", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (k) Color.White else color)
-                    Text(b.short, fontSize = 11.sp, color = if (k) Color.White else Pal.muted)
-                    lv?.pbands?.getOrNull(i)?.let { HMeter(it, Modifier.padding(top = 6.dp).width(48.dp).height(5.dp)) }
-                }
-            }
-        }
-        Param("Gain général", db(eq.v("gain")), eq.v("gain").toFloat(), -24f..12f, Pal.acc,
-            onReset = { vm.setEq(mapOf("gain" to 0.0)) }) { vm.setEq(mapOf("gain" to snapHalf(it.toDouble()))) }
-    }
-
-    // ---------------------------------------------------------------- bande choisie
-    val n = sel + 1
-    val b = BANDS[sel]
-    val color = Pal.bands[sel]
-    val shelf = b.canShelf && eq.flag("b${n}_shelf")
-    val qMax = if (shelf) 2.0 else 5.0
-    Section("Bande $n · ${b.name}", Icons.Default.Tune, color,
-        subtitle = "${hz(b.fmin)} à ${hz(b.fmax)}" + when {
-            eq.flag("b${n}_byp") -> " · neutre"; eq.flag("b${n}_kill") -> " · coupée (-40 dB)"; else -> ""
-        }) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            BANDS.forEachIndexed { i, bb ->
-                SegmentedButton(selected = sel == i, onClick = { sel = i }, shape = SegmentedButtonDefaults.itemShape(i, BANDS.size),
-                    colors = SegmentedButtonDefaults.colors(activeContainerColor = Pal.bands[i].copy(alpha = 0.22f),
-                        activeContentColor = Pal.bands[i]),
-                    icon = {}) { Text(bb.short, maxLines = 1, fontSize = 12.sp) }
-            }
-        }
-        Param("Gain", db(eq.v("b${n}_gain")), eq.v("b${n}_gain").toFloat(), -12f..12f, color,
-            onReset = { vm.setEq(mapOf("b${n}_gain" to 0.0)) }) { vm.setEq(mapOf("b${n}_gain" to snapHalf(it.toDouble()))) }
-        val lr = ln(b.fmax / b.fmin)
-        Param("Fréquence", hz(eq.v("b${n}_freq")), (ln(eq.v("b${n}_freq") / b.fmin) / lr).toFloat(), 0f..1f, color,
-            onReset = { vm.setEq(mapOf("b${n}_freq" to b.freq)) }) {
-            vm.setEq(mapOf("b${n}_freq" to snapHz(b.fmin * (b.fmax / b.fmin).pow(it.toDouble()))))
-        }
-        val qr = ln(qMax / 0.3)
-        Param(if (shelf) "Pente (Q)" else "Largeur (Q)", nf(eq.v("b${n}_q"), 2), (ln(eq.v("b${n}_q") / 0.3) / qr).toFloat(), 0f..1f, color,
-            onReset = { vm.setEq(mapOf("b${n}_q" to b.q)) }) {
-            vm.setEq(mapOf("b${n}_q" to ((0.3 * (qMax / 0.3).pow(it.toDouble())) * 100).roundToInt() / 100.0))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (b.canShelf) {
-                FilterChip(selected = shelf, onClick = { vm.setEq(mapOf("b${n}_shelf" to if (shelf) 0.0 else 1.0)) },
-                    label = { Text(if (shelf) "Plateau" else "Cloche") },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = color.copy(alpha = 0.22f)))
-            }
-            FilterChip(selected = eq.flag("b${n}_byp"), onClick = { vm.setEq(mapOf("b${n}_byp" to if (eq.flag("b${n}_byp")) 0.0 else 1.0)) },
-                label = { Text("Neutre") })
-            FilterChip(selected = eq.flag("b${n}_kill"), onClick = { vm.setEq(mapOf("b${n}_kill" to if (eq.flag("b${n}_kill")) 0.0 else 1.0)) },
-                label = { Text("Kill") },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Pal.bad.copy(alpha = 0.3f)))
-            Box(Modifier.weight(1f))
-            TextButton(onClick = {
-                vm.setEq(buildMap {
-                    put("b${n}_gain", 0.0); put("b${n}_freq", b.freq); put("b${n}_q", b.q)
-                    put("b${n}_kill", 0.0); put("b${n}_byp", 0.0)
-                    if (b.canShelf) put("b${n}_shelf", b.shelf)
-                })
-            }) { Text("Réinitialiser") }
-        }
-    }
-    }
-
-    // ---------------------------------------------------------------- égaliseur 10 bandes (plugin activé sur le Pi)
-    if (eq.flag("geq_on")) {
-        val gOn = !eq.flag("geq_bypass")
-        Section("Égaliseur 10 bandes", Icons.Default.Equalizer, Pal.plugins,
-            subtitle = if (gOn) "Après le paramétrique · touchez une bande pour la régler, deux fois : 0 dB"
-                else "Contourné : le paramétrique reste appliqué",
-            trailing = { Switch(gOn, { vm.setEq(mapOf("geq_bypass" to if (it) 0.0 else 1.0)) }) }) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                GEQ.forEachIndexed { i, f ->
-                    val key = "geq_${i + 1}"
-                    GeqFader(Modifier.weight(1f), if (f < 1000) "${f.roundToInt()}" else "${(f / 1000).roundToInt()}k",
-                        eq.v(key), lv?.bands?.getOrNull(i), GEQ_COL[i], gOn, gsel == i,
-                        onSelect = { gsel = i }, onReset = { vm.setEq(mapOf(key to 0.0)) })
-                }
-            }
-            // la bande choisie se règle au curseur horizontal : pas de conflit avec le défilement de la page
-            val gk = "geq_${gsel + 1}"
-            Param("Bande ${hz(GEQ[gsel])}", db(eq.v(gk)), eq.v(gk).toFloat(), -12f..12f, GEQ_COL[gsel],
-                onReset = { vm.setEq(mapOf(gk to 0.0)) }) { vm.setEq(mapOf(gk to snapHalf(it.toDouble()))) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Indicateurs : niveau de sortie de chaque bande", style = MaterialTheme.typography.bodySmall,
-                    color = Pal.muted, modifier = Modifier.weight(1f))
-                TextButton(onClick = { vm.setEq(GEQ.indices.associate { "geq_${it + 1}" to 0.0 }) }) { Text("À plat") }
-            }
-        }
-    }
-
-    if (eq.flag("flt_on")) FilterSection(vm, eq, fs)
-    // écho et réverbération (page 2.25 / moteur 2.3) : traîne en cours d'après le relevé du moteur
-    if (eq.flag("fx_on")) EchoSection(vm, eq, lv?.fx?.any { it } == true)
 }
 
 // ---------------------------------------------------------------- filtre résonant (plugin activé sur le Pi)

@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import fr.audiopitx.companion.Levels
 import fr.audiopitx.companion.ServerViewModel
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -53,30 +54,42 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
     val busy by vm.busy.collectAsState()
     WhileVisible(vm) { vm.levelsLoop() }
 
-    // ---------------------------------------------------------------- enregistreur (plugin en marche)
     val rec by vm.recorder.collectAsState()
     WhileVisible(vm, "enregistreur") { vm.recorderLoop() }
-    rec?.let { RecorderCard(vm, it, "rec" in busy) }
+    val health = healthState(st)
 
-    // ---------------------------------------------------------------- santé des flux et connexion (page 2.23 ou plus)
-    healthState(st)?.let { h ->
-        val net = networkState(st)
-        Section("Santé des flux", Icons.Default.MonitorHeart, h.color, subtitle = h.text + " · dernière minute",
-            trailing = { net?.let { Pill(it.text, it.color) } }) {
-            for (l in healthLines(st)) Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(l.color, 8); Spacer(Modifier.width(8.dp))
-                Text(l.text, style = MaterialTheme.typography.bodySmall, color = Pal.text)
-            }
-            st.obj("network")?.let { n ->
-                val p = n.obj("ping")
-                if (n.str("link") == "wifi" && n.has("signal")) Kv("Wi-Fi du Pi", "signal ${n.optInt("signal")} % · ${n.optInt("level_dbm")} dBm")
-                if (p != null && p.optInt("count") > 0) Kv("Ping vers la box",
-                    "moyenne ${nf(p.optDouble("avg_ms", 0.0), 1)} ms · pointe ${nf(p.optDouble("max_ms", 0.0), 1)} ms · ${p.optInt("loss_pct")} % perdus")
-            }
+    // cartes rangeables (appui long sur un titre, puis glisser), dans l'ordre retenu par l'appli
+    ReorderCards("direct", listOf("rec", "health", "levels", "listen", "emitter"), buildList {
+        rec?.let { r -> add(CardItem("rec") { RecorderCard(vm, r, "rec" in busy) }) }   // plugin en marche
+        health?.let { h -> add(CardItem("health") { HealthCard(st, h) }) }               // page 2.23 ou plus
+        add(CardItem("levels") { LevelsCard(lv, msg) })
+        add(CardItem("listen") { ListenCard(vm) })
+        add(CardItem("emitter") { EmitterCard(vm, st, "svc" in busy) })
+    })
+}
+
+// ---------------------------------------------------------------- santé des flux et connexion
+@Composable
+private fun HealthCard(st: JSONObject, h: St) {
+    val net = networkState(st)
+    Section("Santé des flux", Icons.Default.MonitorHeart, h.color, subtitle = h.text + " · dernière minute",
+        trailing = { net?.let { Pill(it.text, it.color) } }) {
+        for (l in healthLines(st)) Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(l.color, 8); Spacer(Modifier.width(8.dp))
+            Text(l.text, style = MaterialTheme.typography.bodySmall, color = Pal.text)
+        }
+        st.obj("network")?.let { n ->
+            val p = n.obj("ping")
+            if (n.str("link") == "wifi" && n.has("signal")) Kv("Wi-Fi du Pi", "signal ${n.optInt("signal")} % · ${n.optInt("level_dbm")} dBm")
+            if (p != null && p.optInt("count") > 0) Kv("Ping vers la box",
+                "moyenne ${nf(p.optDouble("avg_ms", 0.0), 1)} ms · pointe ${nf(p.optDouble("max_ms", 0.0), 1)} ms · ${p.optInt("loss_pct")} % perdus")
         }
     }
+}
 
-    // ---------------------------------------------------------------- niveaux
+// ---------------------------------------------------------------- niveaux
+@Composable
+private fun LevelsCard(lv: Levels?, msg: String?) {
     Section("Niveaux", Icons.Default.GraphicEq, Pal.acc,
         subtitle = lv?.let { audioFmt(it.rate, it.bits, it.ch) + if (it.eqSrc.isNotBlank()) " · égaliseur ${it.eqSrc}" else "" } ?: msg ?: "Connexion…",
         // BitPerfect (moteur 2.1 ou plus) : allumé quand la sortie est identique au bit près à la carte ADC
@@ -86,8 +99,11 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
         VuMeter(if (g == 0.0) "Entrée (ADC)" else "Entrée (ADC, gain ${if (g > 0) "+" else ""}${nf(g, 1)} dB)", lv?.input)
         VuMeter("Sortie (après égaliseur)", lv?.output)
     }
+}
 
-    // ---------------------------------------------------------------- écoute
+// ---------------------------------------------------------------- écoute
+@Composable
+private fun ListenCard(vm: ServerViewModel) {
     val ls by vm.player.state.collectAsState()
     var vol by remember { mutableFloatStateOf(vm.player.volume) }
     var tick by remember { mutableStateOf(0) }
@@ -126,8 +142,11 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
             Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = Pal.muted)
         }
     }
+}
 
-    // ---------------------------------------------------------------- émetteur
+// ---------------------------------------------------------------- émetteur
+@Composable
+private fun EmitterCard(vm: ServerViewModel, st: JSONObject, busy: Boolean) {
     val state = emitterState(st)
     val svc = st.obj("service") ?: JSONObject()
     val active = svc.str("ActiveState") == "active"
@@ -151,7 +170,7 @@ fun LiveTab(vm: ServerViewModel, st: JSONObject) {
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val b = "svc" in busy
+            val b = busy
             if (active) OutlinedButton(onClick = { vm.service("stop") }, enabled = !b, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Arrêter")
             } else Button(onClick = { vm.service("start") }, enabled = !b, modifier = Modifier.weight(1f)) {
