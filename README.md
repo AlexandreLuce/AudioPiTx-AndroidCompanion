@@ -2,21 +2,24 @@
 
 Appli Android de pilotage des émetteurs [AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx)
 (entrée ligne réseau Raspberry Pi : VBAN, Sendspin, DLNA). Elle utilise l'API HTTP de leur page web :
-rien à installer sur les Pi (page web 2.10 ou plus récente).
+rien à installer sur les Pi (AudioPiTx 0.9.0 ou plus récent).
+
+**Statut : version 0.9 (préversion)**, comme AudioPiTx : essayée sur deux Pi, un téléphone et l'émulateur, pas encore
+sur assez de configurations pour être déclarée prête pour la production. Retours bienvenus
+([issues](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion/issues)).
 
 - **Accueil** : tous les émetteurs, leur état en direct, et le flux VBAN en marche ou à l'arrêt sans ouvrir le serveur.
   Recherche automatique sur le Wi-Fi du téléphone (/24, port 80), ou ajout par adresse.
 - **Direct** : vumètres entrée et sortie (20 relevés/s), écoute du flux sur le téléphone, marche et arrêt de l'émetteur.
-  **Enregistreur** (AudioPiTx 1.8 ou plus, plugin « Enregistreur » en marche sur le Pi) : sa carte en haut de l'écran,
+  **Enregistreur** (plugin « Enregistreur » en marche sur le Pi) : sa carte en haut de l'écran,
   statut En cours / En attente / En pause / Arrêt, durée, taille et fichier pendant l'enregistrement, seuil et place
   libre sinon, boutons Enregistrer / Arrêter et Nouveau fichier, interrupteur Automatique, lien vers ses fichiers.
-- **Égaliseur** : **gain d'entrée** de −24 à +12 dB (AudioPiTx 1.5 ou plus), courbe de réponse (mêmes biquads que l'émetteur),
+- **Égaliseur** : **gain d'entrée** de −24 à +12 dB, courbe de réponse (mêmes biquads que l'émetteur),
   bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande, gain général,
-  bypass. **Égaliseur 10 bandes** (AudioPiTx 1.7 ou plus, plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
+  bypass. **Égaliseur 10 bandes** (plugin « Égaliseur 10 bandes » activé sur le Pi) : les 10 bandes
   et leurs indicateurs de niveau ; toucher une bande la choisit et le curseur en dessous règle son gain (toucher deux fois :
   0 dB), avec bypass et « À plat ». Seul le réglage touché est envoyé, et l'écran suit en une seconde les changements faits
-  ailleurs (page web, autre téléphone, contrôleur MIDI). Mettre les Pi en AudioPiTx 1.6.1 ou plus : avant, un réglage
-  changé depuis l'appli remettait les autres bandes par défaut.
+  ailleurs (page web, autre téléphone, contrôleur MIDI).
 - **Flux** : VBAN (destination, format), Sendspin (appairage Music Assistant), DLNA (lecture, arrêt et volume des lecteurs).
 - **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
   d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.
@@ -45,9 +48,9 @@ Installation hors Play Store. Les versions publiées sont toutes signées avec l
 certificat : `7adaf1e3871c99dec57ef70d20f66147abc84ecf35e53b548ba6cb303fc6c148`), chacune s'installe donc par-dessus la précédente.
 
 Si la page web est protégée (`AUDIOPITX_WEB_PASSWORD`), saisir le mot de passe dans la fiche du serveur.
-La liste des serveurs (mots de passe compris) ne part pas dans la sauvegarde en ligne d'Android (depuis la 1.4.1) ;
-elle suit seulement le transfert direct vers un nouveau téléphone. Ajouter les Pi par leur adresse IP ou leur nom
-(`audiopitx`, `audiopitx.local`) : depuis AudioPiTx 1.9, la page web refuse les autres noms (erreur 421).
+La liste des serveurs (mots de passe compris) ne part pas dans la sauvegarde en ligne d'Android ; elle suit
+seulement le transfert direct vers un nouveau téléphone. Ajouter les Pi par leur adresse IP ou leur nom
+(`audiopitx`, `audiopitx.local`) : la page web refuse les autres noms (erreur 421).
 
 ## Compilation
 
