@@ -31,6 +31,11 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   **Snapcast** (marche / arrêt, mode, codec, retard ; volume, coupure et retard propre de chaque lecteur).
 - **Système** : température, mémoire, carte SD, plugins (marche, état, actions avec confirmation, lien vers la page
   d'un plugin : enregistrements, analyse audio…), journal, redémarrage et extinction.
+- **Mises à jour** (page 2.29.0 ou plus sur le Pi) : un bandeau en haut des onglets annonce une nouvelle version publiée
+  sur GitHub, ou une installation en cours. La carte « Mises à jour » de l'onglet Système montre ce qui change, les
+  notes de version, et installe d'un appui, avec confirmation ; elle suit l'installation, y compris pendant que la page
+  du Pi redémarre. Elle peut aussi réinstaller la version précédente gardée sur le Pi, lancer une vérification ou
+  couper la vérification quotidienne.
 - **Disposition des cartes** (Direct et Égaliseur) : un appui long sur le titre d'une carte puis un glisser la déplace
   (le temps du tri, les cartes se réduisent à leur titre). Toucher le titre d'une carte de traitement (paramétrique,
   10 bandes, filtre, écho) la replie ou la déplie ; les indicateurs de bande d'une carte repliée ne sont plus demandés

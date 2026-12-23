@@ -198,7 +198,8 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         try {
             _plugins.value = api.get("/api/plugins")
         } catch (e: Exception) {
-            messages.tryEmit("Plugins : ${e.readable()}")
+            // pendant une mise à jour, la page redémarre : pas de message à chaque relevé
+            if (!updateRunning() && !_updateLost.value) messages.tryEmit("Plugins : ${e.readable()}")
         }
     }
 
@@ -342,6 +343,66 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
     }
+
+    // ------------------------------------------------------------ mises à jour (page 2.29.0 ou plus)
+
+    /** GET /api/update : installé, dernière version publiée, changements, travail en cours, version précédente. */
+    private val _update = MutableStateFlow<JSONObject?>(null)
+    val update: StateFlow<JSONObject?> = _update
+    /** Pendant une installation, la page redémarre : les relevés échouent quelques secondes. */
+    private val _updateLost = MutableStateFlow(false)
+    val updateLost: StateFlow<Boolean> = _updateLost
+
+    private suspend fun loadUpdate() {
+        try {
+            _update.value = api.get("/api/update")
+            _updateLost.value = false
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is ApiException && e.code == 404) _update.value = null      // page antérieure à 2.29.0
+            else _updateLost.value = true                                   // coupure : on garde le dernier état
+        }
+    }
+
+    private fun updateRunning() = _update.value?.optJSONObject("job")?.optString("state") == "running"
+
+    /** Carte des mises à jour : relue toutes les 2 s pendant une installation, toutes les 30 s sinon. */
+    suspend fun updateLoop() {
+        while (true) {
+            val was = updateRunning()
+            loadUpdate()
+            if (was && !updateRunning() && !_updateLost.value) {
+                val j = _update.value?.optJSONObject("job")
+                messages.tryEmit(if (j?.optString("state") == "ok") "Mise à jour terminée" else
+                    "Mise à jour : " + (j?.optString("error")?.takeIf { it.isNotBlank() && it != "null" } ?: "échec"))
+                refresh()
+            }
+            delay(if (updateRunning() || _updateLost.value) 2000 else 30000)
+        }
+    }
+
+    /** check, install, rollback ; settings (vérification quotidienne). */
+    fun updateAction(action: String, enabled: Boolean? = null) = act("upd", when (action) {
+        "install" -> "Installation lancée : quelques minutes, le son se coupe un instant"
+        "rollback" -> "Retour à la version précédente lancé"
+        else -> null
+    }, refreshAfter = 0) {
+        val body = JSONObject().put("action", action)
+        if (enabled != null) body.put("enabled", enabled)
+        _update.value = api.post("/api/update", body)
+        if (action == "check") {
+            val u = _update.value
+            messages.tryEmit(when {
+                u == null -> "Vérification faite"
+                u.str("error").isNotBlank() -> "Vérification : " + u.str("error")
+                u.optBoolean("available") -> "Mise à jour disponible : " + (u.optJSONObject("latest")?.str("name") ?: "")
+                else -> "Le Pi est à jour"
+            })
+        }
+        refresh()
+    }
+
+    private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k)
 
     fun power(action: String) = act("power", if (action == "reboot") "Redémarrage du Pi demandé" else "Extinction du Pi demandée", 0) {
         api.post("/api/power", "action" to action)

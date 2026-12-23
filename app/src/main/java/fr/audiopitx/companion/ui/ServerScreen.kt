@@ -124,11 +124,13 @@ fun ServerScreen(vm: ServerViewModel, app: AppViewModel, onBack: () -> Unit) {
             st == null && probe.loading -> Centered(pad) { CircularProgressIndicator() }
             st == null -> Offline(pad, probe.error) { scope.launch { vm.refresh() } }
             else -> {
+                // bandeau de mise à jour en haut des onglets, sauf Système qui a la carte complète
+                val banner: @Composable () -> Unit = { if (tab != 3) UpdateBanner(st) { tab = 3 } }
                 when (tab) {
-                    0 -> TabPage(pad, probe.error) { LiveTab(vm, st) }
-                    1 -> TabPage(pad, probe.error) { EqTab(vm, st) }
-                    2 -> TabPage(pad, probe.error) { OutputsTab(vm, st) }
-                    else -> TabPage(pad, probe.error) { SystemTab(vm, st) }
+                    0 -> TabPage(pad, probe.error, banner) { LiveTab(vm, st) }
+                    1 -> TabPage(pad, probe.error, banner) { EqTab(vm, st) }
+                    2 -> TabPage(pad, probe.error, banner) { OutputsTab(vm, st) }
+                    else -> TabPage(pad, probe.error, banner) { SystemTab(vm, st) }
                 }
             }
         }
@@ -153,7 +155,7 @@ private fun Offline(pad: PaddingValues, error: String?, onRetry: () -> Unit) = C
 }
 
 @Composable
-private fun TabPage(pad: PaddingValues, error: String?, content: @Composable ColumnScope.() -> Unit) {
+private fun TabPage(pad: PaddingValues, error: String?, banner: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val ts = remember(scroll) { TabScroll(scroll) }         // pour les cartes rangeables (défilement près des bords)
     CompositionLocalProvider(LocalTabScroll provides ts) {
@@ -162,6 +164,7 @@ private fun TabPage(pad: PaddingValues, error: String?, content: @Composable Col
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (error != null) Pill("Connexion perdue : $error · nouvel essai toutes les 2 s", Pal.bad, Modifier.fillMaxWidth())
+            banner()
             content()
             Spacer(Modifier.height(8.dp))
         }

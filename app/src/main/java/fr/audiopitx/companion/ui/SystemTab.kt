@@ -49,7 +49,11 @@ import org.json.JSONObject
 fun SystemTab(vm: ServerViewModel, st: JSONObject) {
     val busy by vm.busy.collectAsState()
     val ctx = LocalContext.current
+    // carte des mises à jour en tête quand il y a quelque chose à faire (bandeau « Voir » des autres onglets)
+    val upFirst = st.obj("update")?.let { it.optBoolean("available") || it.str("job") == "running" } == true
+    if (upFirst) UpdateSection(vm, st)
     HostSection(st)
+    if (!upFirst) UpdateSection(vm, st)
     PluginsSection(vm, busy)
     LogSection(vm, st)
 
