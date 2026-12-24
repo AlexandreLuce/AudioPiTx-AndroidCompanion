@@ -70,13 +70,13 @@ private val FX_DEF = mapOf("echo_level" to 20.0, "echo_time" to 350.0, "echo_fb"
     "echo_ping" to 0.0, "rev_level" to 25.0, "rev_size" to 60.0, "rev_time" to 2.0, "rev_damp" to 40.0, "rev_pre" to 20.0)
 
 /** Nombre à au plus d décimales, sans zéros inutiles : 1,5 ; 2. */
-private fun nfMax(v: Double, d: Int) = nf(v, d).let { if (',' in it) it.trimEnd('0').trimEnd(',') else it }
-private fun ms(v: Double) = if (v >= 1000) nfMax(v / 1000, 2) + "\u00A0s" else "${v.roundToInt()}\u00A0ms"
+internal fun nfMax(v: Double, d: Int) = nf(v, d).let { if (',' in it) it.trimEnd('0').trimEnd(',') else it }
+internal fun ms(v: Double) = if (v >= 1000) nfMax(v / 1000, 2) + "\u00A0s" else "${v.roundToInt()}\u00A0ms"
 private fun secs(v: Double) = nf(v, if (v < 1) 2 else 1) + "\u00A0s"
-private fun pct(v: Double) = "${v.roundToInt()}\u00A0%"
+internal fun pct(v: Double) = "${v.roundToInt()}\u00A0%"
 
-private fun logPos(v: Double, lo: Double, hi: Double) = (ln(v.coerceIn(lo, hi) / lo) / ln(hi / lo)).toFloat()
-private fun logVal(p: Float, lo: Double, hi: Double) = lo * (hi / lo).pow(p.toDouble().coerceIn(0.0, 1.0))
+internal fun logPos(v: Double, lo: Double, hi: Double) = (ln(v.coerceIn(lo, hi) / lo) / ln(hi / lo)).toFloat()
+internal fun logVal(p: Float, lo: Double, hi: Double) = lo * (hi / lo).pow(p.toDouble().coerceIn(0.0, 1.0))
 
 /** Échos au-dessus de -60 dB (sans la tonalité), comme la page. */
 private fun fxRepeats(eq: Map<String, Double>): Int {
@@ -102,6 +102,7 @@ internal fun EchoSection(vm: ServerViewModel, eq: Map<String, Double>, trail: Bo
             else "Contourné : le son passe sans écho ni réverbération",
         trailing = {
             if (!on && trail) Pill("TRAÎNE", FX, Modifier.padding(end = 6.dp))
+            ResetButton("écho et réverbération (bypass gardé)") { vm.setEq(FX_DEF) }
             Switch(on, { vm.setEq(mapOf("fx_bypass" to if (it) 0.0 else 1.0)) })
         }) {
         FxGraph(eq, on)
@@ -123,7 +124,7 @@ internal fun EchoSection(vm: ServerViewModel, eq: Map<String, Double>, trail: Bo
         }
         Param("Niveau", pct(lv), lv.toFloat(), 0f..100f, ECHO,
             onReset = { vm.setEq(mapOf("echo_level" to FX_DEF["echo_level"]!!)) }) { vm.setEq(mapOf("echo_level" to it.roundToInt().toDouble())) }
-        Param("Temps", ms(eq.v("echo_time")) + " · ${(60000 / eq.v("echo_time").coerceAtLeast(10.0)).roundToInt()} BPM",
+        Param("Temps", ms(eq.v("echo_time")),
             logPos(eq.v("echo_time"), 10.0, 2000.0), 0f..1f, ECHO,
             onReset = { vm.setEq(mapOf("echo_time" to FX_DEF["echo_time"]!!)) }) {
             val v = logVal(it, 10.0, 2000.0)
@@ -155,11 +156,6 @@ internal fun EchoSection(vm: ServerViewModel, eq: Map<String, Double>, trail: Bo
 
         // ---- préréglages (gardés par le plugin) et réglages par défaut
         PresetRow(vm, "echo", 5, FX, compact = false)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Touchez une valeur pour la remettre par défaut", style = MaterialTheme.typography.bodySmall,
-                color = Pal.muted, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.setEq(FX_DEF) }) { Text("Par défaut") }
-        }
     }
 }
 
@@ -175,7 +171,7 @@ private fun SubTitle(text: String, color: Color, on: Boolean) {
 
 /** Tap tempo : moyenne des intervalles des derniers appuis (6 au plus), remise à zéro après 2,5 s sans appui. */
 @Composable
-private fun TapButton(onTempo: (Double) -> Unit) {
+internal fun TapButton(color: Color = ECHO, onTempo: (Double) -> Unit) {
     val taps = remember { ArrayDeque<Long>() }
     var flash by remember { mutableStateOf(false) }
     LaunchedEffect(flash) { if (flash) { delay(90); flash = false } }
@@ -188,8 +184,9 @@ private fun TapButton(onTempo: (Double) -> Unit) {
             flash = true
             if (taps.size >= 2) onTempo(((taps.last() - taps.first()).toDouble() / (taps.size - 1)).roundToInt().toDouble().coerceIn(10.0, 2000.0))
         },
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (flash) ECHO else Color.Transparent,
-            contentColor = if (flash) Pal.ink else ECHO),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (flash) color else Color.Transparent,
+            contentColor = if (flash) Pal.ink else color),
+        border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.6f)),
         contentPadding = PaddingValues(horizontal = 18.dp),
     ) { Text("Tap", fontWeight = FontWeight.Bold) }
 }
@@ -254,17 +251,10 @@ private fun FxGraph(eq: Map<String, Double>, on: Boolean) {
 
 @Composable
 private fun FxInfo(eq: Map<String, Double>) {
-    val n = fxRepeats(eq)
-    val hf = eq.v("rev_time") * (1 - 0.92 * eq.v("rev_damp") / 100)
-    val parts = listOf(
-        if (eq.v("echo_level") > 0) "Écho ${ms(eq.v("echo_time"))} (${(60000 / eq.v("echo_time").coerceAtLeast(10.0)).roundToInt()} BPM à la noire), " +
-            "$n répétition${if (n > 1) "s" else ""} au-dessus de −60 dB" + if (eq.flag("echo_ping")) ", ping-pong" else ""
-        else "Écho éteint (niveau 0 %)",
-        if (eq.v("rev_level") > 0) "réverbération ${secs(eq.v("rev_time"))}" +
-            (if (eq.v("rev_damp") > 0) " (aigus ${secs(max(hf, 0.05))}, pointillés)" else "") + ", pré-délai ${eq.v("rev_pre").roundToInt()} ms"
-        else "réverbération éteinte (niveau 0 %)",
-    )
+    // en direct : le tempo de l'écho (pour le caler sur la musique) et les alertes ; le reste se lit sur le graphique
     val hot = eq.v("echo_fb") >= 85 && eq.v("echo_level") > 0
-    Text(parts.joinToString(" · ") + if (hot) " · répétitions très longues : la sortie peut saturer" else "",
-        style = MaterialTheme.typography.bodySmall, color = if (hot) Pal.warn else Pal.muted)
+    val bpm = (60000 / eq.v("echo_time").coerceAtLeast(10.0)).roundToInt()
+    val eb = eq.v("echo_level") > 0 && bpm in 30..300
+    val t = listOfNotNull(if (eb) "Écho $bpm BPM" else null, if (hot) "répétitions très longues : la sortie peut saturer" else null)
+    if (t.isNotEmpty()) Text(t.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (hot) Pal.warn else Pal.muted)
 }

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -289,3 +292,42 @@ fun duration(s: Long?): String {
 
 fun khz(rate: Int) = if (rate % 1000 == 0) "${rate / 1000} kHz" else "${nf(rate / 1000.0, 1)} kHz"
 fun audioFmt(rate: Int, bits: Int, ch: Int) = "${khz(rate)} · $bits bits · ${if (ch == 1) "mono" else "stéréo"}"
+
+/** Bouton « par défaut » commun à toutes les cartes de traitement (comme la page web) : un premier appui l'arme
+ *  (3 s), le second remet les réglages. Jamais le bypass ni les préréglages. */
+@Composable
+fun ResetButton(what: String, onReset: () -> Unit) {
+    var armedAt by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val armed = armedAt > 0
+    LaunchedEffect(armedAt) { if (armedAt > 0) { kotlinx.coroutines.delay(3000); armedAt = 0 } }
+    androidx.compose.material3.IconButton(
+        onClick = { if (armed) { armedAt = 0; onReset() } else armedAt = android.os.SystemClock.elapsedRealtime() },
+        modifier = Modifier.size(40.dp),
+        colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(
+            containerColor = if (armed) Pal.warn else Color.Transparent, contentColor = if (armed) Pal.ink else Pal.muted),
+    ) {
+        Icon(Icons.Default.RestartAlt,
+            contentDescription = if (armed) "Toucher encore pour remettre par défaut : $what" else "Par défaut : $what",
+            modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Réglages secondaires d'une carte, ouverts à la demande (gardé ouvert ou fermé d'une visite à l'autre de l'écran) :
+ *  en direct, seules les commandes du jeu restent sous la main. */
+@Composable
+fun More(title: String, key: String, content: @Composable ColumnScope.() -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(key) { androidx.compose.runtime.mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .clickable { open = !open }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = Pal.muted, modifier = Modifier.weight(1f))
+        Icon(Icons.Default.ExpandMore, if (open) "Replier" else "Déplier", tint = Pal.muted,
+            modifier = Modifier.rotate(if (open) 180f else 0f))
+    }
+    AnimatedVisibility(open, enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}

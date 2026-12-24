@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,6 +35,9 @@ data class Levels(
     val pbands: List<Float>? = null,            // idem, bandes du paramétrique
     val bitperfect: Boolean? = null,            // sortie identique au bit près à la carte (moteur 2.1 ou plus)
     val fx: List<Boolean>? = null,              // écho, réverbération en calcul (traîne comprise ; moteur 2.3 ou plus)
+    val dly: Boolean? = null,                   // délai analogique en calcul (répétitions comprises ; moteur 2.6 ou plus)
+    val sirGate: Boolean? = null,               // sirène déclenchée (moteur 2.7 ou plus)
+    val sirAct: Boolean? = null,                // sirène qui sonne encore (relâchement compris)
 ) {
     companion object {
         private fun meters(a: JSONArray?) = List(2) { i ->
@@ -50,12 +54,15 @@ data class Levels(
             list(o.optJSONArray("bands")), list(o.optJSONArray("pbands")),
             if (o.has("bitperfect")) o.optInt("bitperfect") != 0 else null,
             o.optJSONArray("fx")?.let { a -> List(a.length()) { a.optInt(it) != 0 } },
+            if (o.has("dly")) o.optInt("dly") != 0 else null,
+            o.optJSONObject("eq")?.takeIf { it.has("sir_gate") }?.let { it.optInt("sir_gate") != 0 },
+            o.optJSONObject("eq")?.takeIf { it.has("sir_act") }?.let { it.optInt("sir_act") != 0 },
         ) else null
     }
 }
 
 /** Plugins de traitement qui gardent des préréglages (GET /api/console). */
-private val PRESET_PLUGINS = listOf("echo", "peq", "eq10", "filter")
+private val PRESET_PLUGINS = listOf("echo", "peq", "eq10", "filter", "delay", "siren")
 
 class ServerViewModel(val server: Server, private val app: Context) : ViewModel() {
     val api = PiApi(server)
@@ -224,6 +231,54 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------ sirène dub (plugin, page 2.32 ou plus)
+
+    private val sirenLock = kotlinx.coroutines.sync.Mutex()
+    private var sirenRenew: kotlinx.coroutines.Job? = null
+    private var sirenGesture = 0L
+    private val _sirenLatch = MutableStateFlow(false)
+    /** Sirène maintenue d'après la dernière réponse du Pi (relevé du moteur repris par la carte). */
+    val sirenLatch: StateFlow<Boolean> = _sirenLatch
+
+    /** Envois dans l'ordre des gestes, un seul à la fois. */
+    private fun sirenSend(body: JSONObject) = viewModelScope.launch {
+        sirenLock.withLock {
+            try {
+                val r = api.post("/api/siren", body)
+                _sirenLatch.value = r.optString("mode") == "latch"
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                messages.tryEmit("Sirène : ${e.readable()}")
+            }
+        }
+    }
+
+    /** Pad tenu : déclenchement renouvelé chaque seconde ; si l'appli disparaît, le Pi la relâche seul après 2,5 s. */
+    fun sirenHold(on: Boolean) {
+        sirenGesture = SystemClock.elapsedRealtime()
+        sirenRenew?.cancel()
+        if (!on) { sirenSend(JSONObject().put("gate", 0)); return }
+        _sirenLatch.value = false
+        sirenRenew = viewModelScope.launch {
+            while (true) {
+                sirenSend(JSONObject().put("gate", 1).put("mode", "hold"))
+                delay(1000)
+            }
+        }
+    }
+
+    fun sirenLatch(on: Boolean) {
+        sirenGesture = SystemClock.elapsedRealtime()
+        sirenRenew?.cancel()
+        _sirenLatch.value = on
+        sirenSend(if (on) JSONObject().put("gate", 1).put("mode", "latch") else JSONObject().put("gate", 0))
+    }
+
+    /** Relevé du moteur : déclenchée ou arrêtée ailleurs (page web, surface MIDI). */
+    fun sirenSeen(gate: Boolean) {
+        if (sirenRenew?.isActive != true && SystemClock.elapsedRealtime() - sirenGesture > 1000) _sirenLatch.value = gate
     }
 
     // ------------------------------------------------------------ commandes
@@ -414,7 +469,12 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         if (player.state.value.active) player.stop() else player.start(viewModelScope, api)
     }
 
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
     override fun onCleared() {
+        if (sirenRenew?.isActive == true) {               // relâchée tout de suite plutôt qu'au bout de 2,5 s
+            sirenRenew?.cancel()
+            kotlinx.coroutines.GlobalScope.launch { runCatching { api.post("/api/siren", JSONObject().put("gate", 0)) } }
+        }
         player.stop()
         ListenService.stop(app, player)
     }
