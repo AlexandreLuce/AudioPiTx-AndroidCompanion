@@ -258,7 +258,7 @@ private fun ServerDialog(s: Server, onDismiss: () -> Unit, onSave: (Server) -> U
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), isError = host.isNotEmpty() && !valid)
                 OutlinedTextField(name, { name = it }, label = { Text("Nom affiché (facultatif)") }, singleLine = true)
                 OutlinedTextField(pass, { pass = it }, label = { Text("Mot de passe de la page web") },
-                    supportingText = { Text("Seulement si AUDIOPITX_WEB_PASSWORD est réglé sur le Pi") },
+                    supportingText = { Text("Seulement si un mot de passe est choisi sur la page du Pi (onglet Système)") },
                     singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             }
