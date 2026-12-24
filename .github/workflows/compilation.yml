@@ -1,0 +1,39 @@
+# Compilation de l'appli à chaque poussée (contrôles automatiques d'AudioPiTx, chantier 19) : version debug, signée
+# avec la clé de débogage du runner ; la clé des versions publiées n'est jamais sur GitHub.
+name: Compilation
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compilation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    name: Appli Android (debug)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilation debug
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audiopitx-companion-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 7
