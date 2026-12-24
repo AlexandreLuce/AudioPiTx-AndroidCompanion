@@ -135,7 +135,7 @@ private fun bandDb(eq: Map<String, Double>, i: Int, f: Double, fs: Double): Doub
 }
 
 private fun totalDb(eq: Map<String, Double>, f: Double, fs: Double) =
-    if (eq.flag("bypass")) 0.0 else eq.v("gain") + BANDS.indices.sumOf { bandDb(eq, it, f, fs) }
+    if (eq.flag("bypass")) 0.0 else BANDS.indices.sumOf { bandDb(eq, it, f, fs) }
 
 internal fun xOf(f: Double) = (ln(f / F_LO) / ln(F_HI / F_LO)).toFloat()
 internal fun fOf(x: Float) = F_LO * (F_HI / F_LO).pow(x.toDouble().coerceIn(0.0, 1.0))
@@ -175,23 +175,25 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
 
     // cartes rangeables (appui long sur un titre, puis glisser) ; celles des traitements se replient (toucher le titre)
     ReorderCards("eq", listOf("gain", "peq", "geq", "flt", "sir", "dly", "fx"), buildList {
-        // Gain d'entrée (émetteur 1.10 / page 2.12 ou plus) : avant l'égaliseur et les vumètres d'entrée, même en bypass
+        // Gains d'entrée et de sortie, comme la carte Niveaux de la page : le gain d'entrée avant les traitements et les
+        // vumètres d'entrée, le gain général en fin de chaîne (moteur 2.8), tous deux appliqués même en bypass
         if ("in_gain" in eq) add(CardItem("gain") {
-            Section("Gain d'entrée", Icons.Default.SettingsInputComponent, Pal.dlna,
-                subtitle = "Avant l'égaliseur, appliqué aussi en bypass") {
-                Param("Gain", db(eq.v("in_gain")), eq.v("in_gain").toFloat(), -24f..12f, Pal.dlna,
+            Section("Gains", Icons.Default.SettingsInputComponent, Pal.dlna,
+                subtitle = "Entrée avant les traitements, sortie après ; appliqués aussi en bypass") {
+                Param("Gain d'entrée", db(eq.v("in_gain")), eq.v("in_gain").toFloat(), -24f..12f, Pal.dlna,
                     onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
+                Param("Gain général", db(eq.v("gain")), eq.v("gain").toFloat(), -24f..12f, Pal.acc,
+                    onReset = { vm.setEq(mapOf("gain" to 0.0)) }) { vm.setEq(mapOf("gain" to snapHalf(it.toDouble()))) }
             }
         })
         if (peqOn) add(CardItem("peq", foldable = true) {
             val ctl = LocalCardCtl.current
             Section("Égaliseur paramétrique", Icons.Default.Tune, Pal.acc,
-                subtitle = if (on) "4 bandes + gain général · glissez les points sur la courbe"
-                    else if ("in_gain" in eq) "Contourné : ni égaliseur ni gain général (le gain d'entrée reste appliqué)"
-                    else "Contourné : le son passe sans modification",
+                subtitle = if (on) "4 bandes · glissez les points sur la courbe"
+                    else "Contourné : le son passe sans modification par l'égaliseur",
                 trailing = {
                     ResetButton("égaliseur à plat (gains, kills et bandes neutres ; bypass gardé)") {
-                        vm.setEq(buildMap { put("gain", 0.0); for (n in 1..4) { put("b${n}_gain", 0.0); put("b${n}_kill", 0.0); put("b${n}_byp", 0.0) } })
+                        vm.setEq(buildMap { for (n in 1..4) { put("b${n}_gain", 0.0); put("b${n}_kill", 0.0); put("b${n}_byp", 0.0) } })
                     }
                     Switch(on, { vm.setEq(mapOf("bypass" to if (it) 0.0 else 1.0)) })
                 }) {
@@ -223,8 +225,6 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
                         }
                     }
                 }
-                Param("Gain général", db(eq.v("gain")), eq.v("gain").toFloat(), -24f..12f, Pal.acc,
-                    onReset = { vm.setEq(mapOf("gain" to 0.0)) }) { vm.setEq(mapOf("gain" to snapHalf(it.toDouble()))) }
             }
             // bande choisie : fait partie de la carte du paramétrique (repliée et déplacée avec elle)
             if (ctl?.sorting != true) AnimatedVisibility(ctl?.folded != true,
