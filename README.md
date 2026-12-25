@@ -2,7 +2,7 @@
 
 Appli Android de pilotage des émetteurs [AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx)
 (entrée ligne réseau Raspberry Pi : VBAN, Sendspin, DLNA, Snapcast). Elle utilise l'API HTTP de leur page web :
-rien à installer sur les Pi (AudioPiTx 0.9.2 ou plus récent).
+rien à installer sur les Pi. L'appli porte le numéro de la version d'AudioPiTx avec laquelle elle sort.
 
 **Statut : version 0.9 (préversion)**, comme AudioPiTx : essayée sur deux Pi, un téléphone et l'émulateur, pas encore
 sur assez de configurations pour être déclarée prête pour la production. Retours bienvenus
@@ -16,10 +16,14 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   **Enregistreur** (plugin « Enregistreur » en marche sur le Pi) : sa carte, en haut de l'écran par défaut,
   statut En cours / En attente / En pause / Arrêt, durée, taille et fichier pendant l'enregistrement, seuil et place
   libre sinon, boutons Enregistrer / Arrêter et Nouveau fichier, interrupteur Automatique, lien vers ses fichiers.
-- **Égaliseur** : **gain d'entrée** de −24 à +12 dB. **Égaliseur paramétrique** (plugin « Égaliseur paramétrique » activé
+- **Égaliseur** : carte **Gains** : gain d'entrée de −24 à +12 dB et gain général, appliqué en sortie, avec ou sans
+  égaliseur. **Égaliseur paramétrique** (plugin « Égaliseur paramétrique » activé
   sur le Pi) : courbe de réponse (mêmes biquads que l'émetteur),
-  bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande, gain général,
-  bypass, 3 préréglages et « Rec ». **Filtre résonant** (plugin « Filtre résonant » activé) : type, pente, courbe, fréquence, résonance et gain, 3 préréglages et « Rec ».
+  bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande,
+  bypass, 3 préréglages et « Rec ». **Filtre résonant double** (plugin « Filtre résonant » activé) :
+  courbe commune où l'on glisse le point de chaque filtre ; type, pente, fréquence, résonance, gain, bypass et KILL de
+  chaque filtre, 3 préréglages et « Rec ». **Délai analogique** (plugin activé) : bande ou BBD, tempo au doigt,
+  répétitions, couleur du son. **Sirène dub** (plugin activé) : pad à tenir, Maintenir, hauteur et niveau.
   **Écho et réverbération** (plugin « Écho et réverbération » activé) : courbe des répétitions et de la queue de
   réverbération, écho stéréo ou ping-pong, tempo au doigt (Tap), niveaux, temps, répétitions, tonalité, taille, durée,
   amortissement et pré-délai, 5 préréglages et « Rec » pour enregistrer le réglage du moment.
@@ -38,7 +42,7 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   couper la vérification quotidienne.
 - **Disposition des cartes** (Direct et Égaliseur) : un appui long sur le titre d'une carte puis un glisser la déplace
   (le temps du tri, les cartes se réduisent à leur titre). Toucher le titre d'une carte de traitement (paramétrique,
-  10 bandes, filtre, écho) la replie ou la déplie ; les indicateurs de bande d'une carte repliée ne sont plus demandés
+  10 bandes, filtre, délai, sirène, écho) la replie ou la déplie ; les indicateurs de bande d'une carte repliée ne sont plus demandés
   au Pi. Préréglages (page 2.27 et plugins 1.1.0 ou plus sur le Pi) : une ligne en haut de la carte, numéros, « Rec »
   et nom du préréglage en cours ; un appui rappelle, « Rec » puis un numéro enregistre (8 s pour choisir). Ordre et cartes repliées sont gardés sur le téléphone, pour tous les Pi ; avec TalkBack, les actions
   « Monter la carte » et « Descendre la carte » remplacent le glisser.
@@ -66,7 +70,7 @@ Android 8.0 ou plus récent. Télécharger l'APK de la dernière
 Installation hors Play Store. Les versions publiées sont toutes signées avec la même clé (empreinte SHA-256 du
 certificat : `7adaf1e3871c99dec57ef70d20f66147abc84ecf35e53b548ba6cb303fc6c148`), chacune s'installe donc par-dessus la précédente.
 
-Si la page web est protégée (`AUDIOPITX_WEB_PASSWORD`), saisir le mot de passe dans la fiche du serveur.
+Si la page web est protégée par un mot de passe (choisi dans son onglet Système), le saisir dans la fiche du serveur.
 La liste des serveurs (mots de passe compris) ne part pas dans la sauvegarde en ligne d'Android ; elle suit
 seulement le transfert direct vers un nouveau téléphone. Ajouter les Pi par leur adresse IP ou leur nom
 (`audiopitx`, `audiopitx.local`) : la page web refuse les autres noms (erreur 421).

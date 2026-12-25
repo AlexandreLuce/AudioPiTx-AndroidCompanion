@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import fr.audiopitx.companion.ServerViewModel
 import org.json.JSONObject
 
-/** « 0.9.2 · page 2.29.0 » : numéro du projet et version de la page, d'un manifeste release.json. */
+/** « 0.9.0 · page 2.35.2 » : numéro du projet et version de la page, d'un manifeste release.json. */
 private fun manifestLabel(m: JSONObject?): String {
     if (m == null) return "—"
     val page = m.obj("components")?.str("page").orEmpty()
