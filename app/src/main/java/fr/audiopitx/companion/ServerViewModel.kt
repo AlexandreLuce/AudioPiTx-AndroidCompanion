@@ -38,6 +38,7 @@ data class Levels(
     val dly: Boolean? = null,                   // délai analogique en calcul (répétitions comprises ; moteur 2.6 ou plus)
     val sirGate: Boolean? = null,               // sirène déclenchée (moteur 2.7 ou plus)
     val sirAct: Boolean? = null,                // sirène qui sonne encore (relâchement compris)
+    val lim: Float? = null,                     // limiteur de sortie : réduction en dB (moteur 2.11) ; null : éteint
 ) {
     companion object {
         private fun meters(a: JSONArray?) = List(2) { i ->
@@ -57,6 +58,7 @@ data class Levels(
             if (o.has("dly")) o.optInt("dly") != 0 else null,
             o.optJSONObject("eq")?.takeIf { it.has("sir_gate") }?.let { it.optInt("sir_gate") != 0 },
             o.optJSONObject("eq")?.takeIf { it.has("sir_act") }?.let { it.optInt("sir_act") != 0 },
+            if (o.optJSONObject("eq")?.optInt("lim_on") == 1) o.optDouble("lim", 0.0).toFloat() else null,
         ) else null
     }
 }

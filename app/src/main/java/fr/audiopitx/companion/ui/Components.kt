@@ -212,6 +212,17 @@ private fun dbX(db: Float) = ((db - DB_MIN) / -DB_MIN).coerceIn(0f, 1f)
 private val vuBrush = listOf(Pal.ok, Pal.ok, Pal.lime, Pal.warn, Pal.orange, Pal.bad)
 
 /** Une barre par voie : RMS en dégradé, crête en trait, maintien de crête 1,5 s, voyant de saturation. */
+/** Réduction du limiteur, la plus forte de la dernière seconde (relevés 20 fois par seconde : illisibles sinon). */
+@Composable
+fun heldReduction(lim: Float?): Double {
+    val hold = remember { mutableFloatStateOf(0f) }
+    val at = remember { mutableLongStateOf(0L) }
+    val now = System.currentTimeMillis()
+    val v = lim ?: 0f
+    if (lim == null || v >= hold.floatValue || now - at.longValue > 1000) { hold.floatValue = v; at.longValue = now }
+    return if (hold.floatValue >= 0.1f) hold.floatValue.toDouble() else 0.0
+}
+
 @Composable
 fun VuMeter(title: String, meters: List<Meter>?, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {

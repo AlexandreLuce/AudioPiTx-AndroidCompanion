@@ -97,7 +97,12 @@ private fun LevelsCard(lv: Levels?, msg: String?) {
         if (lv?.stall == true) Pill("Pas de signal I2S : vérifier l'ADC et ses horloges", Pal.warn, Modifier.fillMaxWidth())
         val g = lv?.inGain ?: 0.0
         VuMeter(if (g == 0.0) "Entrée (ADC)" else "Entrée (ADC, gain ${if (g > 0) "+" else ""}${nf(g, 1)} dB)", lv?.input)
-        VuMeter("Sortie (après égaliseur)", lv?.output)
+        val gr = heldReduction(lv?.lim)
+        VuMeter(when {
+            lv?.lim == null -> "Sortie (après égaliseur)"
+            gr > 0 -> "Sortie (limiteur −${nf(gr, 1)} dB)"
+            else -> "Sortie (limiteur en service)"
+        }, lv?.output)
     }
 }
 

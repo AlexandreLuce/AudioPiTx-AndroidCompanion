@@ -16,8 +16,8 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   **Enregistreur** (plugin « Enregistreur » en marche sur le Pi) : sa carte, en haut de l'écran par défaut,
   statut En cours / En attente / En pause / Arrêt, durée, taille et fichier pendant l'enregistrement, seuil et place
   libre sinon, boutons Enregistrer / Arrêter et Nouveau fichier, interrupteur Automatique, lien vers ses fichiers.
-- **Égaliseur** : carte **Gains** : gain d'entrée de −24 à +12 dB et gain général, appliqué en sortie, avec ou sans
-  égaliseur. **Égaliseur paramétrique** (plugin « Égaliseur paramétrique » activé
+- **Égaliseur** : carte **Gains** : gain d'entrée de −24 à +12 dB, gain général, appliqué en sortie, avec ou sans
+  égaliseur, et **limiteur** de sortie avec la réduction en cours (page 2.44 ou plus sur le Pi). **Égaliseur paramétrique** (plugin « Égaliseur paramétrique » activé
   sur le Pi) : courbe de réponse (mêmes biquads que l'émetteur),
   bandes réglables au doigt sur la courbe, boutons KILL par bande avec l'indicateur de niveau de la bande,
   bypass, 3 préréglages et « Rec ». **Filtre résonant double** (plugin « Filtre résonant » activé) :

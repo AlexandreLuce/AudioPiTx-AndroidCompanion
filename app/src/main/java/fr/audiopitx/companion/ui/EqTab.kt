@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Equalizer
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -184,6 +186,8 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
                     onReset = { vm.setEq(mapOf("in_gain" to 0.0)) }) { vm.setEq(mapOf("in_gain" to snapHalf(it.toDouble()))) }
                 Param("Gain général", db(eq.v("gain")), eq.v("gain").toFloat(), -24f..12f, Pal.acc,
                     onReset = { vm.setEq(mapOf("gain" to 0.0)) }) { vm.setEq(mapOf("gain" to snapHalf(it.toDouble()))) }
+                // limiteur de sortie, après le gain général (moteur 2.11, page 2.44) : absent des réglages d'un Pi plus ancien
+                if ("lim_on" in eq) LimiterRow(eq.flag("lim_on"), lv?.lim) { vm.setEq(mapOf("lim_on" to if (it) 1.0 else 0.0)) }
             }
         })
         if (peqOn) add(CardItem("peq", foldable = true) {
@@ -380,6 +384,22 @@ internal fun Param(label: String, value: String, v: Float, range: ClosedFloating
         }
         Slider(v.coerceIn(range.start, range.endInclusive), onChange, valueRange = range,
             colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = Pal.card2))
+    }
+}
+
+/** Limiteur de sortie : interrupteur, et réduction en cours. Toute la ligne se touche. */
+@Composable
+private fun LimiterRow(on: Boolean, lim: Float?, onChange: (Boolean) -> Unit) {
+    val gr = heldReduction(lim)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Limiteur", style = MaterialTheme.typography.labelLarge, color = Pal.muted)
+            Text("Crêtes retenues à −1 dBFS", style = MaterialTheme.typography.bodySmall, color = Pal.faint)
+        }
+        if (on) Text(if (gr > 0) "−${nf(gr, 1)} dB" else "0 dB", style = Mono.copy(fontSize = 14.sp),
+            color = if (gr > 0) Pal.warn else Pal.faint, modifier = Modifier.padding(horizontal = 10.dp))
+        Switch(on, null)
     }
 }
 
