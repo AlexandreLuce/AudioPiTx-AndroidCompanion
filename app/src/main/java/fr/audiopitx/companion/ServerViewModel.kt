@@ -296,6 +296,7 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
     private fun chipSend(n: Int, mode: String) = viewModelScope.launch {
         sirenLock.withLock {
             try {
+                if (n == 0) eqJob?.join()
                 val r = api.post("/api/siren", JSONObject().put("chip", n).put("mode", mode)).toDoubles()
                 eqTouched = SystemClock.elapsedRealtime()
                 _eq.update { it?.plus(r.filterKeys { k -> k.startsWith("chp_") }) }
@@ -318,6 +319,23 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
         chipGesture = SystemClock.elapsedRealtime()
         _chipHeld.value = on
         chipSend(0, if (on) "latch" else "stop")
+    }
+
+    /** Réglages en cours rangés dans le son choisi. */
+    fun chipSave() {
+        val e = _eq.value ?: return
+        val n = e["chp_sel"]?.toInt() ?: return
+        viewModelScope.launch {
+            try {
+                eqTouched = SystemClock.elapsedRealtime()
+                api.post("/api/eq", JSONObject(e.filterKeys { it.startsWith("chp_") && it != "chp_level" && it != "chp_gate" } as Map<*, *>))
+            } catch (x: Exception) {
+                if (x is kotlinx.coroutines.CancellationException) throw x
+                messages.tryEmit("Son 8 bits : ${x.readable()}")
+                return@launch
+            }
+            presetCmd("siren", "chipsave", "Son $n enregistré")
+        }
     }
 
     /** Relevé du moteur : maintenu ou arrêté ailleurs, ou 10 minutes passées. */

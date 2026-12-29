@@ -314,7 +314,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
             }
         })
         if (eq.flag("flt_on")) add(CardItem("flt", foldable = true) { FilterSection(vm, eq, fs) })
-        if (eq.flag("sir_on")) add(CardItem("sir", foldable = true) { SirenSection(vm, eq, lv?.sirGate, lv?.sirAct, lv?.chipGate) })
+        if (eq.flag("sir_on")) add(CardItem("sir", foldable = true) { SirenSection(vm, eq, lv?.sirGate, lv?.chipGate) })
         if (eq.flag("dly_on")) add(CardItem("dly", foldable = true) { DelaySection(vm, eq, lv?.dly == true) })
         // écho et réverbération (page 2.25 / moteur 2.3) : traîne en cours d'après le relevé du moteur
         if (eq.flag("fx_on")) add(CardItem("fx", foldable = true) { EchoSection(vm, eq, lv?.fx?.any { it } == true) })

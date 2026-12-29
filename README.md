@@ -23,8 +23,9 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   bypass, 3 préréglages et « Rec ». **Filtre résonant double** (plugin « Filtre résonant » activé) :
   courbe commune où l'on glisse le point de chaque filtre ; type, pente, fréquence, résonance, gain, bypass et KILL de
   chaque filtre, 3 préréglages et « Rec ». **Délai analogique** (plugin activé) : bande ou BBD, tempo au doigt,
-  répétitions, couleur du son. **Sirène dub** (plugin activé) : pad à tenir, Maintenir, hauteur et niveau,
-  et huit **sons 8 bits** (plugin 1.1 ou plus). **Mixage** (plugin activé) : faders, coupures, départs et retours d'effets.
+  répétitions, couleur du son. **Sirène dub** (plugin activé) : pad à tenir, Maintenir, courbe à glisser
+  (hauteur et vitesse), niveau, et huit **sons 8 bits** à jouer, régler et enregistrer (plugin 1.1 ou plus) ; les
+  réglages s'ouvrent par l'icône à côté de Maintenir. **Mixage** (plugin activé) : faders, coupures, départs et retours d'effets.
   **Écho et réverbération** (plugin « Écho et réverbération » activé) : courbe des répétitions et de la queue de
   réverbération, écho stéréo ou ping-pong, tempo au doigt (Tap), niveaux, temps, répétitions, tonalité, taille, durée,
   amortissement et pré-délai, 5 préréglages et « Rec » pour enregistrer le réglage du moment.
