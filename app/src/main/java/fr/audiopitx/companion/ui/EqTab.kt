@@ -162,7 +162,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     WhileVisible(vm, "niveaux", bands) { vm.levelsLoop(bands) }
     // préréglages des plugins de traitement (état publié) : relus tant qu'une de leurs cartes est là
     val pre = eqState?.let { e -> ("eq_on" !in e || e.flag("eq_on")) || e.flag("geq_on") || e.flag("flt_on") || e.flag("fx_on") ||
-        e.flag("dly_on") || e.flag("sir_on") } ?: false
+        e.flag("dly_on") || e.flag("sir_on") || e.flag("mix_on") } ?: false
     WhileVisible(vm, "préréglages", pre) { if (pre) vm.presetLoop() }
     val eq = eqState ?: run {
         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -176,7 +176,7 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
     val peqOn = "eq_on" !in eq || eq.flag("eq_on")
 
     // cartes rangeables (appui long sur un titre, puis glisser) ; celles des traitements se replient (toucher le titre)
-    ReorderCards("eq", listOf("gain", "peq", "geq", "flt", "sir", "dly", "fx"), buildList {
+    ReorderCards("eq", listOf("gain", "peq", "geq", "flt", "sir", "dly", "fx", "mix"), buildList {
         // Gains d'entrée et de sortie, comme la carte Niveaux de la page : le gain d'entrée avant les traitements et les
         // vumètres d'entrée, le gain général en fin de chaîne (moteur 2.8), tous deux appliqués même en bypass
         if ("in_gain" in eq) add(CardItem("gain") {
@@ -314,15 +314,16 @@ fun EqTab(vm: ServerViewModel, st: JSONObject) {
             }
         })
         if (eq.flag("flt_on")) add(CardItem("flt", foldable = true) { FilterSection(vm, eq, fs) })
-        if (eq.flag("sir_on")) add(CardItem("sir", foldable = true) { SirenSection(vm, eq, lv?.sirGate, lv?.sirAct) })
+        if (eq.flag("sir_on")) add(CardItem("sir", foldable = true) { SirenSection(vm, eq, lv?.sirGate, lv?.sirAct, lv?.chipGate) })
         if (eq.flag("dly_on")) add(CardItem("dly", foldable = true) { DelaySection(vm, eq, lv?.dly == true) })
         // écho et réverbération (page 2.25 / moteur 2.3) : traîne en cours d'après le relevé du moteur
         if (eq.flag("fx_on")) add(CardItem("fx", foldable = true) { EchoSection(vm, eq, lv?.fx?.any { it } == true) })
+        if (eq.flag("mix_on")) add(CardItem("mix", foldable = true) { MixSection(vm, eq) })
     })
 
-    if (!peqOn && !eq.flag("geq_on") && !eq.flag("flt_on") && !eq.flag("fx_on") && !eq.flag("dly_on") && !eq.flag("sir_on"))
+    if (!peqOn && !eq.flag("geq_on") && !eq.flag("flt_on") && !eq.flag("fx_on") && !eq.flag("dly_on") && !eq.flag("sir_on") && !eq.flag("mix_on"))
         Section("Aucun traitement", Icons.Default.Tune, Pal.muted,
-        subtitle = "Les égaliseurs, le filtre résonant, la sirène, le délai, l'écho et la réverbération sont des plugins : "
+        subtitle = "Les égaliseurs, le filtre résonant, la sirène, le délai, l'écho, la réverbération et le mixage sont des plugins : "
             + "ajoutez-les depuis l'onglet Plugins de la page web") {}
 }
 

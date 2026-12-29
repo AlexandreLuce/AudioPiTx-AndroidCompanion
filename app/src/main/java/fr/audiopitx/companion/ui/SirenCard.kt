@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -32,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +47,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.audiopitx.companion.ServerViewModel
@@ -55,6 +61,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.json.JSONObject
 
 // ---------------------------------------------------------------- sirène dub (plugin « Sirène dub », moteur 2.7)
 // Portage de la carte de la page web 2.32 : pad à tenir, maintien, oscillateur, modulation, enveloppe.
@@ -70,7 +77,7 @@ private fun st(v: Double) = (if (v > 0) "+" else if (v < 0) "−" else "") + nfM
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SirenSection(vm: ServerViewModel, eq: Map<String, Double>, gate: Boolean?, act: Boolean?) {
+internal fun SirenSection(vm: ServerViewModel, eq: Map<String, Double>, gate: Boolean?, act: Boolean?, chipGate: Boolean?) {
     val latch by vm.sirenLatch.collectAsState()
     var held by remember { mutableStateOf(false) }
     LaunchedEffect(gate) { gate?.let { vm.sirenSeen(it) } }
@@ -120,6 +127,7 @@ internal fun SirenSection(vm: ServerViewModel, eq: Map<String, Double>, gate: Bo
         }
         Param("Niveau", db(eq.v("sir_level")) + "FS", eq.v("sir_level").toFloat(), -60f..-3f, SIR_C,
             onReset = { vm.setEq(mapOf("sir_level" to SIR_DEF["sir_level"]!!)) }) { vm.setEq(mapOf("sir_level" to snapHalf(it.toDouble()))) }
+        ChipSounds(vm, eq, chipGate)
         More("Son, modulation et enveloppe", "sir_more") {
             WaveRow("Oscillateur", WAVES, eq.v("sir_wave").roundToInt()) { vm.setEq(mapOf("sir_wave" to it.toDouble())) }
             Param("Tonalité", hz(eq.v("sir_tone")), logPos(eq.v("sir_tone"), 200.0, 20000.0), 0f..1f, SIR_C,
@@ -148,6 +156,66 @@ internal fun SirenSection(vm: ServerViewModel, eq: Map<String, Double>, gate: Bo
             Param("Glissé au relâchement", st(eq.v("sir_sweep")), eq.v("sir_sweep").toFloat(), -36f..36f, SIR_C,
                 onReset = { vm.setEq(mapOf("sir_sweep" to SIR_DEF["sir_sweep"]!!)) }) { vm.setEq(mapOf("sir_sweep" to it.roundToInt().toDouble())) }
         }
+    }
+}
+
+/** Noms des sons 8 bits, publiés par le plugin (« nom|réglages ») ; vide avant sa version 1.1. */
+internal fun chipNames(plugin: JSONObject?): List<String> {
+    val d = plugin?.optJSONObject("status")?.optJSONObject("data") ?: return emptyList()
+    return (1..8).map { d.optString("s$it") }.takeWhile { it.isNotEmpty() }.map { it.substringBeforeLast('|') }
+}
+
+/** Sons 8 bits : une touche par son, jouée dès l'appui ; « Maintenir » répète le son choisi. */
+@Composable
+private fun ChipSounds(vm: ServerViewModel, eq: Map<String, Double>, chipGate: Boolean?) {
+    val console by vm.console.collectAsState()
+    val names = chipNames(console["siren"])
+    if (names.isEmpty()) return
+    val held by vm.chipHeld.collectAsState()
+    LaunchedEffect(chipGate) { chipGate?.let { vm.chipSeen(it) } }
+    val sel = eq.v("chp_sel").roundToInt()
+    HorizontalDivider(color = Pal.line)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Sons 8 bits", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        if (chipGate != null) {                          // moteur 2.15 ou plus
+            Text("Maintenir", style = MaterialTheme.typography.labelMedium, color = if (held) SIR_C else Pal.muted)
+            Switch(held, { vm.chipHold(it) }, modifier = Modifier.semantics { contentDescription = "Son 8 bits choisi maintenu (10 min au plus)" })
+        }
+    }
+    names.chunked(4).forEachIndexed { r, row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEachIndexed { c, name -> ChipPad(name, sel == r * 4 + c + 1, held, Modifier.weight(1f)) { vm.chipPlay(r * 4 + c + 1) } }
+        }
+    }
+    Param("Niveau des sons 8 bits", db(eq.v("chp_level")) + "FS", eq.v("chp_level").toFloat(), -60f..-3f, SIR_C,
+        onReset = { vm.setEq(mapOf("chp_level" to -18.0)) }) { vm.setEq(mapOf("chp_level" to snapHalf(it.toDouble()))) }
+}
+
+@Composable
+private fun ChipPad(name: String, sel: Boolean, held: Boolean, modifier: Modifier, onPress: () -> Unit) {
+    val press by rememberUpdatedState(onPress)
+    var down by remember { mutableStateOf(false) }
+    val lit = down || sel && held
+    Box(
+        modifier.height(52.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (lit) SIR_C else SIR_C.copy(alpha = if (sel) 0.22f else 0.08f))
+            .border(if (sel) 2.dp else 1.dp, if (sel) SIR_C else SIR_C.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+            .semantics(mergeDescendants = true) { role = Role.Button; selected = sel; onClick { press(); true } }
+            .pointerInput(Unit) {
+                awaitEachGesture {                       // dès l'appui ; la touche garde le doigt, la page ne défile pas depuis elle
+                    awaitFirstDown(requireUnconsumed = false).consume()
+                    down = true; press()
+                    do {
+                        val ev = awaitPointerEvent()
+                        ev.changes.forEach { it.consume() }
+                    } while (ev.changes.any { it.pressed })
+                    down = false
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name, style = Mono.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold), textAlign = TextAlign.Center,
+            color = if (lit) Color.White else Pal.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 3.dp))
     }
 }
 

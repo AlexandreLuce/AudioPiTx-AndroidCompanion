@@ -38,6 +38,7 @@ data class Levels(
     val dly: Boolean? = null,                   // délai analogique en calcul (répétitions comprises ; moteur 2.6 ou plus)
     val sirGate: Boolean? = null,               // sirène déclenchée (moteur 2.7 ou plus)
     val sirAct: Boolean? = null,                // sirène qui sonne encore (relâchement compris)
+    val chipGate: Boolean? = null,              // son 8 bits maintenu (moteur 2.15 ou plus)
     val lim: Float? = null,                     // limiteur de sortie : réduction en dB (moteur 2.11) ; null : éteint
 ) {
     companion object {
@@ -58,13 +59,14 @@ data class Levels(
             if (o.has("dly")) o.optInt("dly") != 0 else null,
             o.optJSONObject("eq")?.takeIf { it.has("sir_gate") }?.let { it.optInt("sir_gate") != 0 },
             o.optJSONObject("eq")?.takeIf { it.has("sir_act") }?.let { it.optInt("sir_act") != 0 },
+            o.optJSONObject("eq")?.takeIf { it.has("chp_gate") }?.let { it.optInt("chp_gate") != 0 },
             if (o.optJSONObject("eq")?.optInt("lim_on") == 1) o.optDouble("lim", 0.0).toFloat() else null,
         ) else null
     }
 }
 
 /** Plugins de traitement qui gardent des préréglages (GET /api/console). */
-private val PRESET_PLUGINS = listOf("echo", "peq", "eq10", "filter", "delay", "siren")
+private val PRESET_PLUGINS = listOf("echo", "peq", "eq10", "filter", "delay", "siren", "mixer")
 
 class ServerViewModel(val server: Server, private val app: Context) : ViewModel() {
     val api = PiApi(server)
@@ -281,6 +283,46 @@ class ServerViewModel(val server: Server, private val app: Context) : ViewModel(
     /** Relevé du moteur : déclenchée ou arrêtée ailleurs (page web, surface MIDI). */
     fun sirenSeen(gate: Boolean) {
         if (sirenRenew?.isActive != true && SystemClock.elapsedRealtime() - sirenGesture > 1000) _sirenLatch.value = gate
+    }
+
+    // ------------------------------------------------------------ sons 8 bits (même plugin, page 2.47 ou plus)
+
+    private var chipGesture = 0L
+    private val _chipHeld = MutableStateFlow(false)
+    /** Son 8 bits maintenu : répété jusqu'à l'arrêt (page 2.49 ou plus). */
+    val chipHeld: StateFlow<Boolean> = _chipHeld
+
+    /** Après les gestes déjà faits, et après les réglages en attente ; la réponse donne les réglages du son choisi. */
+    private fun chipSend(n: Int, mode: String) = viewModelScope.launch {
+        sirenLock.withLock {
+            try {
+                val r = api.post("/api/siren", JSONObject().put("chip", n).put("mode", mode)).toDoubles()
+                eqTouched = SystemClock.elapsedRealtime()
+                _eq.update { it?.plus(r.filterKeys { k -> k.startsWith("chp_") }) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                messages.tryEmit("Son 8 bits : ${e.readable()}")
+            }
+            chipGesture = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** Touche d'un son : joué une fois ; pendant un son maintenu, il prend sa place, ou l'arrête si c'est le même. */
+    fun chipPlay(n: Int) {
+        chipGesture = SystemClock.elapsedRealtime()
+        if (_chipHeld.value && _eq.value?.get("chp_sel")?.toInt() == n) { chipHold(false); return }
+        chipSend(n, if (_chipHeld.value) "latch" else "once")
+    }
+
+    fun chipHold(on: Boolean) {
+        chipGesture = SystemClock.elapsedRealtime()
+        _chipHeld.value = on
+        chipSend(0, if (on) "latch" else "stop")
+    }
+
+    /** Relevé du moteur : maintenu ou arrêté ailleurs, ou 10 minutes passées. */
+    fun chipSeen(gate: Boolean) {
+        if (SystemClock.elapsedRealtime() - chipGesture > 1000) _chipHeld.value = gate
     }
 
     // ------------------------------------------------------------ commandes

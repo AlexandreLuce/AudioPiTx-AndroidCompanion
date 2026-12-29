@@ -23,7 +23,8 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   bypass, 3 préréglages et « Rec ». **Filtre résonant double** (plugin « Filtre résonant » activé) :
   courbe commune où l'on glisse le point de chaque filtre ; type, pente, fréquence, résonance, gain, bypass et KILL de
   chaque filtre, 3 préréglages et « Rec ». **Délai analogique** (plugin activé) : bande ou BBD, tempo au doigt,
-  répétitions, couleur du son. **Sirène dub** (plugin activé) : pad à tenir, Maintenir, hauteur et niveau.
+  répétitions, couleur du son. **Sirène dub** (plugin activé) : pad à tenir, Maintenir, hauteur et niveau,
+  et huit **sons 8 bits** (plugin 1.1 ou plus). **Mixage** (plugin activé) : faders, coupures, départs et retours d'effets.
   **Écho et réverbération** (plugin « Écho et réverbération » activé) : courbe des répétitions et de la queue de
   réverbération, écho stéréo ou ping-pong, tempo au doigt (Tap), niveaux, temps, répétitions, tonalité, taille, durée,
   amortissement et pré-délai, 5 préréglages et « Rec » pour enregistrer le réglage du moment.
@@ -42,7 +43,7 @@ sur assez de configurations pour être déclarée prête pour la production. Ret
   couper la vérification quotidienne.
 - **Disposition des cartes** (Direct et Égaliseur) : un appui long sur le titre d'une carte puis un glisser la déplace
   (le temps du tri, les cartes se réduisent à leur titre). Toucher le titre d'une carte de traitement (paramétrique,
-  10 bandes, filtre, délai, sirène, écho) la replie ou la déplie ; les indicateurs de bande d'une carte repliée ne sont plus demandés
+  10 bandes, filtre, délai, sirène, écho, mixage) la replie ou la déplie ; les indicateurs de bande d'une carte repliée ne sont plus demandés
   au Pi. Préréglages (page 2.27 et plugins 1.1.0 ou plus sur le Pi) : une ligne en haut de la carte, numéros, « Rec »
   et nom du préréglage en cours ; un appui rappelle, « Rec » puis un numéro enregistre (8 s pour choisir). Ordre et cartes repliées sont gardés sur le téléphone, pour tous les Pi ; avec TalkBack, les actions
   « Monter la carte » et « Descendre la carte » remplacent le glisser.
